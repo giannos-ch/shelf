@@ -115,6 +115,7 @@ export const SHORTCUTS = [
   { ctx: 'layer', label: 'o', keys: ['KeyO'], hint: 'open link', desc: 'Label the file links in the terminal; type a label to open it (Esc cancels)', run: () => showHints() },
   { ctx: 'layer', label: 'h', keys: ['KeyH'], hint: 'history', desc: 'Open the terminal’s history list', run: () => S.openRuns() },
   { ctx: 'layer', label: 'g', keys: ['KeyG'], hint: 'git', desc: 'Open the git popup', run: () => (ui.gitpop = true) },
+  { ctx: 'layer', label: 'Home / End', keys: ['Home', 'End'], hint: 'top/bottom', desc: 'Scroll the output to the top / bottom', run: (k) => S.scroll(k === 'Home' ? 'top' : 'bottom') },
   { ctx: 'layer', label: 'a', keys: ['KeyA'], hint: 'select all', desc: 'Select all output (then Ctrl+C copies)', run: S.selectAll },
   { ctx: 'layer', label: 'l', keys: ['KeyL'], hint: 'remove finished', desc: 'Remove finished, unpinned terminals in this tab', run: S.clearFinished },
   ...(platform ? [{ ctx: 'layer', label: 'n', keys: ['KeyN'], hint: 'new window', desc: 'New window', run: S.newWindow }] : []),

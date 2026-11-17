@@ -436,8 +436,8 @@ export function copySelection() {
   t?.clearSelection();
 }
 export function selectAll() { selTerm()?.selectAll(); }
-export function scroll(how) {
-  const t = selTerm();
+export function scroll(how, id) {
+  const t = id ? shownTerm(id) : selTerm();
   if (!t) return;
   if (how === 'top') t.scrollToTop();
   else if (how === 'bottom') t.scrollToBottom();

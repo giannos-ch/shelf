@@ -8,7 +8,7 @@
   import Completions from './Completions.svelte';
   import HistorySearch from './HistorySearch.svelte';
   import { suggest, hideSuggest, navKey, record, recall, expandBang } from './history.js';
-  import { ui, els, insertText, termSelection, startTextDrag, dropText, shownTerm, terms, termOptions, refit, activeTab, select, focusPane, rerun, runInPane, viewRun, closePane, toggleMax, togglePin, startDrag, tilde, fmtDur, fmtAgo, notify } from './store.svelte.js';
+  import { ui, els, insertText, termSelection, startTextDrag, dropText, shownTerm, terms, termOptions, refit, activeTab, select, focusPane, rerun, runInPane, viewRun, closePane, toggleMax, togglePin, startDrag, tilde, fmtDur, fmtAgo, notify, scroll } from './store.svelte.js';
 
   let { pane, rect, selected, maximized } = $props();
   let inputEl = $state();
@@ -182,6 +182,8 @@
         <button class="hist" class:on={menuOpen} title="History (Ctrl+; h)"
           onclick={() => (ui.runs = menuOpen ? null : pane.id)}>☰</button>
       {/if}
+      <button title="Scroll to top (Ctrl+; Home)" onclick={() => scroll('top', pane.id)}>⤒</button>
+      <button title="Scroll to bottom (Ctrl+; End)" onclick={() => scroll('bottom', pane.id)}>⤓</button>
       <button title="Run again (Ctrl+.)" onclick={() => rerun(pane)}>↻</button>
       <button class="pin" class:on={pane.pinned} title="{pane.pinned ? 'Unpin' : 'Pin'} (Ctrl+; p)" onclick={() => togglePin(pane)}>📌</button>
       <button title="{maximized ? 'Restore' : 'Maximize'} (Ctrl+M)" onclick={toggleMax}>{maximized ? '❐' : '▢'}</button>
