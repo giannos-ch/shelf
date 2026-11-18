@@ -87,6 +87,16 @@ export function matches(q) {
   return found.slice(0, 100).map((m) => m.h);
 }
 
+// The 9 commands Ctrl+; 1-9 run: slot i is the one pinned in settings, else the next most frecent in history
+// (each run counts 1 / (1 + runs since / 100), over the last 1000). A bare cd is left out: it runs no terminal.
+// ponytail: fixed decay; tune if picks feel stale or jumpy.
+export function shortcuts() {
+  const pinned = ui.prefs.shortcuts ?? [], score = new Map(), items = history.items.slice(-1000);
+  items.forEach((h, i) => { if (!/^cd(\s|$)/.test(h) && !pinned.includes(h)) score.set(h, (score.get(h) ?? 0) + 1 / (1 + (items.length - 1 - i) / 100)); });
+  const auto = [...score.keys()].sort((a, b) => score.get(b) - score.get(a));
+  return Array.from({ length: 9 }, (_, i) => (pinned[i] ? { cmd: pinned[i], pinned: true } : { cmd: auto.shift() })).filter((s) => s.cmd);
+}
+
 // Replaces input[start, end) with `text` as one edit Ctrl+Z can undo (setting .value would clear the undo stack).
 // execCommand only edits the focused element; an unfocused input still changes, just not undoably.
 let scripted = false;

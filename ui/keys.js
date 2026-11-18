@@ -1,5 +1,5 @@
 import * as S from './store.svelte.js';
-import { closeSearch, replaceText } from './history.js';
+import { closeSearch, replaceText, shortcuts, record } from './history.js';
 import { platform } from './conn.js';
 import { showHints, hintKey } from './links.js';
 
@@ -43,6 +43,14 @@ function deleteOrClose() {
   if (a < b) replaceText(el, a, b, '');
   else if (a < el.value.length) replaceText(el, a, a + 1, '');
   else replaceText(el, a - 1, a, '');
+}
+// Ctrl+; 1-9: run shortcut i in the focused terminal if it has finished, else from the main prompt.
+function runShortcut(i) {
+  const cmd = shortcuts()[i]?.cmd, p = S.selected();
+  if (!cmd) return;
+  record(cmd);
+  if (ui.mode === 'pane' && p && !running()) S.runInPane(p, cmd);
+  else S.runCommand(cmd, true);
 }
 // Ctrl+K / Ctrl+U in a prompt: cut from the cursor to the end / start of its line, onto the clipboard.
 function cutLine(k) {
@@ -106,7 +114,7 @@ export const SHORTCUTS = [
   { ctx: 'layer', label: 'd', keys: ['KeyD'], hint: 'duplicate', desc: 'Duplicate: run the same command in a new terminal beside it', run: () => S.duplicate() },
   { ctx: 'layer', label: '=', keys: ['Equal'], hint: 'equalize', stay: true, desc: 'Equalize sizes', run: S.equalize },
   { ctx: 'layer', label: 't / w', keys: ['KeyT', 'KeyW'], hint: 'tab new/close', desc: 'New tab (starts in this tab’s directory) / close tab (its running terminals go to the closed list)', run: (k) => (k === 'KeyT' ? S.newTab() : S.closeTab()) },
-  { ctx: 'layer', label: '1 … 9', keys: digits(''), hint: 'move to tab', desc: 'Move the terminal to tab N', run: (k) => S.moveToIndex(digitOf(k) - 1) },
+  { ctx: 'layer', label: '1 … 9', keys: digits(''), hint: 'run shortcut', desc: 'Run shortcut N (listed in the layer; pin them in settings) in the focused terminal if it has finished, else from the prompt', run: (k) => runShortcut(digitOf(k) - 1) },
   { ctx: 'layer', label: '[ / ]', keys: ['BracketLeft', 'BracketRight'], hint: 'move to prev/next tab', desc: 'Move the terminal to the previous / next tab (new tab past the end)', run: (k) => S.moveBy(k === 'BracketLeft' ? -1 : 1) },
   { ctx: 'layer', label: 'k', keys: ['KeyK'], hint: 'kill', desc: 'Kill the command', run: () => S.kill() },
   { ctx: 'layer', label: 'u', keys: ['KeyU'], hint: 'reopen', desc: 'Reopen the last closed terminal', run: () => S.reopen() },
@@ -119,7 +127,7 @@ export const SHORTCUTS = [
   { ctx: 'layer', label: 'a', keys: ['KeyA'], hint: 'select all', desc: 'Select all output (then Ctrl+C copies)', run: S.selectAll },
   { ctx: 'layer', label: 'l', keys: ['KeyL'], hint: 'remove finished', desc: 'Remove finished, unpinned terminals in this tab', run: S.clearFinished },
   ...(platform ? [{ ctx: 'layer', label: 'n', keys: ['KeyN'], hint: 'new window', desc: 'New window', run: S.newWindow }] : []),
-  { ctx: 'layer', label: ',', keys: ['Comma'], hint: 'settings', desc: 'Settings: editor, theme, font, cursor', run: S.openSettings },
+  { ctx: 'layer', label: ',', keys: ['Comma'], hint: 'settings', desc: 'Settings: editor, theme, font, cursor, shortcuts', run: S.openSettings },
   { ctx: 'layer', label: '?', keys: ['Shift+Slash'], hint: 'help', desc: 'This help', run: () => (ui.help = true) },
   { ctx: 'layer', label: 'Esc', keys: ['Escape'], hint: 'leave', desc: 'Leave the layer (any other key does too, and is swallowed)', run: () => {} },
 

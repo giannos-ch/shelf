@@ -181,6 +181,7 @@ const SETTINGS = {   // name: [default, valid?]
   fontSize: [13, (v) => Number.isInteger(v) && v >= 8 && v <= 32],
   fontFamily: ['', (v) => typeof v === 'string'],
   cursorStyle: ['block', (v) => ['block', 'bar', 'underline'].includes(v)],
+  shortcuts: [[], (v) => Array.isArray(v) && v.length <= 9 && v.every((s) => typeof s === 'string')],   // pinned Ctrl+; 1-9 commands, '' = automatic
 };
 const settings = {};
 const settingsBus = new EventEmitter();

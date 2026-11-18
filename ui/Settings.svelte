@@ -2,6 +2,7 @@
   import { ui, savePrefs, closeSettings } from './store.svelte.js';
 
   const int = (e, lo, hi) => Math.min(hi, Math.max(lo, parseInt(e.target.value, 10) || lo));
+  const lines = (e) => { const l = e.target.value.split('\n').slice(0, 9).map((s) => s.trim()); while (l.length && !l.at(-1)) l.pop(); return l; };
   const focusFirst = (node) => { node.querySelector('input, select')?.focus(); };
 </script>
 
@@ -33,6 +34,11 @@
       <select value={ui.prefs.cursorStyle} onchange={(e) => savePrefs({ cursorStyle: e.target.value })}>
         <option value="block">Block</option><option value="bar">Bar</option><option value="underline">Underline</option>
       </select>
+    </label>
+    <label>
+      <span>Shortcuts</span>
+      <textarea rows="9" spellcheck="false" placeholder="automatic" value={ui.prefs.shortcuts.join('\n')} onchange={(e) => savePrefs({ shortcuts: lines(e) })}></textarea>
+      <small>Ctrl+; then 1 … 9 runs line 1 … 9. An empty line is filled with a command you run often.</small>
     </label>
     {#if ui.prefsFile}<div class="muted file">Saved in {ui.prefsFile}</div>{/if}
   </div>

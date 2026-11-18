@@ -32,7 +32,7 @@ export const ui = $state({
   runs: null,              // id of the terminal whose history list is open
   gitpop: false,           // the git popup is open from Ctrl+; g and takes the keys
   settings: false,         // the settings panel is open
-  prefs: { editor: '', theme: 'dark', fontSize: 13, fontFamily: '', cursorStyle: 'block' },   // core.js's SETTINGS, saved in prefsFile
+  prefs: { editor: '', theme: 'dark', fontSize: 13, fontFamily: '', cursorStyle: 'block', shortcuts: [] },   // core.js's SETTINGS, saved in prefsFile
   prefsFile: '',
   now: Date.now(),
 });

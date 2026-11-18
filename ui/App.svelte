@@ -4,6 +4,7 @@
   import Prompt from './Prompt.svelte';
   import Settings from './Settings.svelte';
   import { SHORTCUTS, onKeydown } from './keys.js';
+  import { shortcuts } from './history.js';
   import { platform, send } from './conn.js';
   import {
     ui, els, init, activeTab, tabById, closedPanes, layoutOf, tabTitle, tilde, focusPrompt,
@@ -112,6 +113,9 @@
     <div id="layer">
       <span class="layer-name">Ctrl+;</span>
       {#each SHORTCUTS.filter((s) => s.ctx === 'layer') as s}<span class="hint"><kbd>{s.label}</kbd> {s.hint}</span>{/each}
+      <div class="layer-cmds">
+        {#each shortcuts() as s, i}<span class="layer-cmd" class:pinned={s.pinned} title={s.cmd}><kbd>{i + 1}</kbd> {s.cmd}</span>{/each}
+      </div>
     </div>
   {/if}
   <Prompt />
