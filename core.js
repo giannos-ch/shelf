@@ -548,17 +548,15 @@ function isBinary(file) {
 // The template is split into words before the placeholders are filled, so a path is always one whole argument.
 // ponytail: splits on whitespace only, so an editor path with spaces needs a wrapper script.
 function editorArgv(env, file, line, col) {
-  let tpl = settings.editor.trim() || env.SHELF_EDITOR;
-  if (!tpl) {
-    const ed = env.VISUAL || env.EDITOR || (which('code', env) ? 'code' : '');
-    tpl = ed ? `${ed} ${EDITOR_ARGS[path.basename(ed.split(/\s+/)[0])] || '{file}'}` : `${OPENER} {file}`;
-  }
+  const ed = (settings.editor.trim() || env.SHELF_EDITOR || env.VISUAL || env.EDITOR || (which('code', env) ? 'code' : '')).trim();
+  let tpl = !ed ? `${OPENER} {file}`
+    : /\{file\}/.test(ed) ? ed
+    : `${ed} ${EDITOR_ARGS[path.basename(ed.split(/\s+/)[0])] || '{file}'}`;
   if (isBinary(file)) tpl = `${OPENER} {file}`;
   const vals = { file, line, col };
-  return tpl.trim().split(/\s+/)
+  return tpl.split(/\s+/)
     .map((w) => (line ? (col ? w : w.replace(/:?\{col\}/g, '')) : w.replace(/[:+]?\{(line|col)\}/g, '')))
     .filter(Boolean)
-    .concat(/\{file\}/.test(tpl) ? [] : ['{file}'])
     .map((w) => w.replace(/\{(file|line|col)\}/g, (_, k) => vals[k]));
 }
 
