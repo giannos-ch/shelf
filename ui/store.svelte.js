@@ -192,7 +192,7 @@ export const toggleFocus = () => (ui.mode === 'prompt' ? focusLast() : focusProm
 
 export function focusDir(dir) {
   const tab = activeTab();
-  const next = tab?.selected && L.neighbor(fullRects(tab), tab.selected, dir);
+  const next = tab?.selected && L.neighbor(fullRects(tab), tab.selected, dir, tab.recent);
   if (next) focusPane(next);
   else if (dir === 'down') focusPrompt();
 }
@@ -217,7 +217,7 @@ function detach(p) {
   if (!tab || !L.leaves(tab.tree).includes(p.id)) return;
   if (tab.selected === p.id) {
     const map = fullRects(tab);
-    tab.selected = ['down', 'up', 'right', 'left'].map((d) => L.neighbor(map, p.id, d)).find(Boolean) ?? null;
+    tab.selected = ['down', 'up', 'right', 'left'].map((d) => L.neighbor(map, p.id, d, tab.recent)).find(Boolean) ?? null;
     if (tab.maximized === p.id) tab.maximized = tab.selected;
     if (tab.id === ui.active) refocus();
   }

@@ -160,20 +160,22 @@ export function rects(tree, box) {
 
 const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
-export function neighbor(map, id, dir) {
+// The closest pane in `dir`; among equally close ones, the latest in `recent` (focus history), then the most centered.
+export function neighbor(map, id, dir, recent = []) {
   const r = map.get(id);
   if (!r) return null;
   const [dx, dy] = DIRS[dir];
   const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-  let best = null, bestScore = Infinity;
+  let best = null, bestScore = null;
   for (const [k, c] of map) {
     if (k === id) continue;
     const gap = dx > 0 ? c.x - (r.x + r.w) : dx < 0 ? r.x - (c.x + c.w) : dy > 0 ? c.y - (r.y + r.h) : r.y - (c.y + c.h);
     if (gap < -1) continue;
     const overlap = dx ? Math.min(r.y + r.h, c.y + c.h) - Math.max(r.y, c.y) : Math.min(r.x + r.w, c.x + c.w) - Math.max(r.x, c.x);
     const off = dx ? Math.abs(c.y + c.h / 2 - cy) : Math.abs(c.x + c.w / 2 - cx);
-    const score = gap + (overlap > 0 ? 0 : 1e5) + off * 0.01;
-    if (score < bestScore) { bestScore = score; best = k; }
+    const score = [Math.round(gap) + (overlap > 0 ? 0 : 1e5), -recent.indexOf(k), off];
+    const i = bestScore ? score.findIndex((v, j) => v !== bestScore[j]) : 0;
+    if (i >= 0 && (!bestScore || score[i] < bestScore[i])) { bestScore = score; best = k; }
   }
   return best;
 }

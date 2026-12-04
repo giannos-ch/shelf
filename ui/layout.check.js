@@ -24,6 +24,11 @@ assert.equal(neighbor(panes, 'a', 'down'), 'b');
 assert.equal(neighbor(panes, 'b', 'right'), 'd');
 assert.equal(neighbor(panes, 'd', 'down'), 'c');
 assert.equal(neighbor(panes, 'a', 'up'), null);
+// col[a, row[b, d]]: down from a goes to whichever of b/d was focused last.
+const split = rects(equalize(insert(insert(insert(null, null, 'a'), 'a', 'b', 'bottom'), 'b', 'd', 'right')), box).panes;
+assert.equal(neighbor(split, 'a', 'down'), 'b');
+assert.equal(neighbor(split, 'a', 'down', ['d', 'a']), 'd');
+assert.equal(neighbor(split, 'a', 'down', ['d', 'b', 'a']), 'b');
 
 assert.deepEqual(leaves(swap(t, 'a', 'c')), ['c', 'b', 'd', 'a']);
 
