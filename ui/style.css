@@ -226,6 +226,8 @@ kbd {
 #cwd .git .mark { margin-right: 5px; color: var(--ok); }
 #cwd .git.dirty .mark { color: var(--run); }
 #cwd .git .ab { margin-left: 6px; color: var(--text); }
+#cwd .git .pr { margin-left: 6px; padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; }
+#cwd .git .pr:hover { text-decoration: underline; }
 .gitpop {
   position: fixed; z-index: 50; min-width: 220px; max-width: min(560px, 90vw); max-height: 75vh; overflow-y: auto;
   padding: 6px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--pane);

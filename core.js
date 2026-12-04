@@ -224,6 +224,7 @@ class Session extends EventEmitter {
     // refresh when they become active (`tab-active`).
     // ponytail: fixed 3s poll; watch .git + the work tree instead if it costs too much in huge repos.
     this.sent = new Map();
+    this.prs = new Map();   // tab → { key: cwd + branch, pr: { number, url } | null }
     this.active = null;
     this.poll = setInterval(() => { if (this.active) this.emitState(this.active, true); }, 3000);
   }
@@ -242,22 +243,47 @@ class Session extends EventEmitter {
   async emitState(tab, onlyIfChanged) {
     const { cwd } = tab == null ? this.state : this.stateFor(tab);
     const git = await gitStatus(cwd);
+    if (git && tab != null) git.pr = this.prFor(String(tab), cwd, git.branch);
     const key = cwd + JSON.stringify(git);
     if (onlyIfChanged && this.sent.get(String(tab)) === key) return;
     this.sent.set(String(tab), key);
     this.emit('message', { type: 'state', tab, cwd, git, home: os.homedir(), backend: ptyBackend });
   }
 
+  // The branch's PR from gh, looked up again only when the tab's branch or directory changes; re-emits state when found.
+  prFor(tab, cwd, branch) {
+    const key = cwd + '\0' + branch, c = this.prs.get(tab);
+    if (c?.key === key) return c.pr;
+    const entry = { key, pr: null };
+    this.prs.set(tab, entry);
+    const env = this.stateFor(tab).env;
+    if (!branch || branch === '(detached)' || !which('gh', env)) return null;
+    execFile('gh', ['pr', 'view', '--json', 'number,url'], { cwd, env, timeout: 10000 }, (err, out) => {
+      if (err || this.prs.get(tab) !== entry) return;
+      try { const { number, url } = JSON.parse(out); if (number && /^https:\/\//.test(url)) entry.pr = { number, url }; } catch {}
+      if (entry.pr) this.emitState(tab, true);
+    });
+    return null;
+  }
+
+  openPr(msg) {
+    const url = this.prs.get(String(msg.tab ?? ''))?.pr?.url;
+    if (!url) return;
+    const child = spawn(OPENER, [url], { detached: true, stdio: 'ignore' });
+    child.on('error', () => {});
+    child.unref();
+  }
+
   handle(msg) {
     if (!msg || typeof msg !== 'object') return;
     const run = this.runs.get(msg.id);
     switch (msg.type) {
-      case 'hello': this.killAll(); this.tabs.clear(); this.sent.clear(); loadZsh(); loadSettings(); this.emitState(); break;   // UI (re)loaded: old panes are gone
+      case 'hello': this.killAll(); this.tabs.clear(); this.sent.clear(); this.prs.clear(); loadZsh(); loadSettings(); this.emitState(); break;   // UI (re)loaded: old panes are gone
       case 'tab-open': this.stateFor(msg.tab, msg.from); this.emitState(msg.tab); break;
       case 'history': this.emit('message', { type: 'history', items: readHistory() }); break;
       case 'history-add': appendHistory(String(msg.cmd || '')); break;
       case 'history-delete': deleteHistory(String(msg.cmd || '')); break;
-      case 'tab-close': this.tabs.delete(String(msg.tab)); this.sent.delete(String(msg.tab)); break;
+      case 'tab-close': this.tabs.delete(String(msg.tab)); this.sent.delete(String(msg.tab)); this.prs.delete(String(msg.tab)); break;
       case 'run': this.run(msg); break;
       case 'cd': this.cd(msg); break;
       case 'stat': this.stat(msg); break;
@@ -268,6 +294,7 @@ class Session extends EventEmitter {
       case 'git-diff': this.gitDiff(msg); break;
       case 'settings-set': saveSettings(msg.settings); break;
       case 'open': this.open(msg); break;
+      case 'open-pr': this.openPr(msg); break;
       case 'input': run?.pty.write(String(msg.data)); break;
       case 'resize': run?.pty.resize(Math.max(2, msg.cols | 0), Math.max(1, msg.rows | 0)); break;
       case 'kill': run?.pty.kill(); break;

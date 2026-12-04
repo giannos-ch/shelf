@@ -48,7 +48,7 @@
 {#if ui.hsearch && ui.hsearch.input === input}<HistorySearch />{/if}
 <GitPop bind:this={gitPop} />
 <div id="prompt">
-  <div id="cwd" title={cwd}><bdi>{tilde(cwd)}{#if git}<span class="git" class:dirty={git.dirty} role="status" onmouseenter={(e) => gitPop.show(e.currentTarget)} onmouseleave={() => gitPop.hide()}><span class="mark">{git.dirty ? '●' : '✓'}</span>{git.branch}{#if git.ahead}<span class="ab">↑{git.ahead}</span>{/if}{#if git.behind}<span class="ab">↓{git.behind}</span>{/if}</span>{/if} ❯</bdi></div>
+  <div id="cwd" title={cwd}><bdi>{tilde(cwd)}{#if git}<span class="git" class:dirty={git.dirty} role="status" onmouseenter={(e) => gitPop.show(e.currentTarget)} onmouseleave={() => gitPop.hide()}><span class="mark">{git.dirty ? '●' : '✓'}</span>{git.branch}{#if git.pr}<button class="pr" title={git.pr.url} onclick={() => send({ type: 'open-pr', tab: ui.active })}>#{git.pr.number}</button>{/if}{#if git.ahead}<span class="ab">↑{git.ahead}</span>{/if}{#if git.behind}<span class="ab">↓{git.behind}</span>{/if}</span>{/if} ❯</bdi></div>
   <textarea
     bind:this={input} rows="1" spellcheck="false" autocomplete="off" autocapitalize="off"
     placeholder="Run a command…   (Ctrl+↑: terminals · F1: help)"
