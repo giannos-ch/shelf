@@ -428,9 +428,8 @@ class Session extends EventEmitter {
     let st;
     try { st = path.isAbsolute(abs) && fs.statSync(abs); } catch {}
     if (!st) return;
-    if (st.isDirectory()) return this.cd({ tab: msg.tab, path: abs, cmd: 'cd ' + shq(abs) });
     const env = this.stateFor(msg.tab).env;
-    const argv = editorArgv(env, abs, msg.line > 0 ? msg.line | 0 : 0, msg.col > 0 ? msg.col | 0 : 0);
+    const argv = st.isDirectory() ? [OPENER, abs] : editorArgv(env, abs, msg.line > 0 ? msg.line | 0 : 0, msg.col > 0 ? msg.col | 0 : 0);
     if (isTerminalEditor(argv)) return this.emit('message', { type: 'open-pane', tab: msg.tab, cmd: argv.map(shq).join(' ') });
     const child = spawn(argv[0], argv.slice(1), { cwd: path.dirname(abs), env, detached: true, stdio: 'ignore' });
     child.on('error', () => {});
