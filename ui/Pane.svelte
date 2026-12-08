@@ -2,13 +2,15 @@
   import { Terminal } from '@xterm/xterm';
   import { FitAddon } from '@xterm/addon-fit';
   import { WebLinksAddon } from '@xterm/addon-web-links';
+  import { SearchAddon } from '@xterm/addon-search';
+  import { tick, untrack } from 'svelte';
   import { send } from './conn.js';
   import { linksAt, openLink } from './links.js';
   import { requestCompletion } from './complete.js';
   import Completions from './Completions.svelte';
   import HistorySearch from './HistorySearch.svelte';
   import { suggest, hideSuggest, navKey, record, recall, expandBang } from './history.js';
-  import { ui, els, insertText, termSelection, startTextDrag, dropText, shownTerm, terms, termOptions, refit, activeTab, select, focusPane, rerun, runInPane, viewRun, closePane, toggleMax, togglePin, startDrag, tilde, fmtDur, fmtAgo, notify, scroll } from './store.svelte.js';
+  import { ui, els, insertText, termSelection, startTextDrag, dropText, shownTerm, terms, termOptions, refit, activeTab, select, focusPane, rerun, runInPane, viewRun, closePane, toggleMax, togglePin, startDrag, tilde, fmtDur, fmtAgo, notify, scroll, openFind, closeFind, findDecorations } from './store.svelte.js';
 
   let { pane, rect, selected, maximized } = $props();
   let inputEl = $state();
@@ -38,6 +40,41 @@
   let runsEl = $state();
   $effect(() => { onScreen; runsEl?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }); });
 
+  // Search: the bar searches the run on screen; matches are highlighted and the current one selected.
+  let findEl = $state(), fq = $state(''), fres = $state(null), ferr = $state(false);
+  const fopt = $state({ caseSensitive: false, wholeWord: false, regex: false });
+  const findOpen = $derived(ui.find?.id === pane.id);
+  const addon = () => { const t = terms.get(pane.id); return pane.viewing != null && t?.viewSearch || t?.search; };
+  function runFind(back = false, incremental = false) {
+    const t = terms.get(pane.id), s = addon();
+    for (const x of [t?.search, t?.viewSearch]) if (x !== s) x?.clearDecorations();
+    ferr = false;
+    if (!fq) { s?.clearDecorations(); shownTerm(pane.id)?.clearSelection(); fres = null; return; }
+    try {
+      if (!s?.[back ? 'findPrevious' : 'findNext'](fq, { ...fopt, incremental, decorations: findDecorations() })) fres = { resultIndex: -1, resultCount: 0 };
+    } catch { ferr = true; fres = null; }   // an unfinished regex
+  }
+  // On each Ctrl+F: take a one-line selection as the query, focus the box.
+  $effect(() => {
+    if (!findOpen) return;
+    ui.find;
+    untrack(() => {
+      const sel = shownTerm(pane.id)?.getSelection();
+      if (sel && !sel.includes('\n') && sel !== fq) { fq = sel; runFind(false, true); }
+      else if (ui.find.step) runFind(ui.find.step < 0);
+      tick().then(() => { findEl?.focus(); findEl?.select(); });
+    });
+  });
+  $effect(() => { pane.viewing; if (untrack(() => findOpen && fq)) untrack(() => runFind(false, true)); });
+  function toggle(k) { fopt[k] = !fopt[k]; runFind(false, true); }
+  function findKey(e) {
+    const opt = e.altKey && !e.ctrlKey && { KeyC: 'caseSensitive', KeyW: 'wholeWord', KeyR: 'regex' }[e.code];
+    if (e.key === 'Enter' || e.key === 'F3') { e.preventDefault(); runFind(e.shiftKey); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+    else if (opt) { e.preventDefault(); toggle(opt); }
+    else if (e.ctrlKey && e.code === 'KeyF') { e.preventDefault(); findEl.select(); }
+  }
+
   // xterm's defaults warn (OSC 8 confirm, blank-window trick Electron denies); open directly.
   // In Electron, main.js's setWindowOpenHandler hands the URL to the system browser.
   const openUrl = (uri) => window.open(uri, '_blank', 'noopener');
@@ -46,12 +83,15 @@
   function makeTerm(node, live) {
     const term = new Terminal({
       ...termOptions(), lineHeight: 1.15, cursorBlink: true, scrollback: 10000,
-      macOptionIsMeta: true, allowTransparency: false,
+      macOptionIsMeta: true, allowTransparency: false, allowProposedApi: true,   // proposed: search highlights
       linkHandler: { activate: (e, uri) => openUrl(uri) },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.loadAddon(new WebLinksAddon((e, uri) => openUrl(uri)));
+    const search = new SearchAddon();
+    term.loadAddon(search);
+    search.onDidChangeResults((r) => { if (addon() === search) fres = r; });
     // File paths: underlined if they exist, opened with Ctrl+click (Cmd on macOS); a plain click stays a click.
     term.registerLinkProvider({
       provideLinks: (y, cb) => linksAt(pane, y - 1).then((ls) => cb(ls.length ? ls.map((l) => ({
@@ -80,12 +120,12 @@
       term.element.style.transform = used < term.rows ? `translateY(${(term.rows - used) * ch}px)` : '';
     };
     term.onRender(align);
-    return { term, fit, align };
+    return { term, fit, align, search };
   }
 
   function xterm(node) {
-    const { term, fit, align } = makeTerm(node, true);
-    const entry = { term, fit, align, lastSize: { cols: 0, rows: 0 }, buf: '' };
+    const { term, fit, align, search } = makeTerm(node, true);
+    const entry = { term, fit, align, search, lastSize: { cols: 0, rows: 0 }, buf: '' };
     terms.set(pane.id, entry);
     // Programs asking for attention: OSC 9 (iTerm2; `9;<digit>;…` are ConEmu commands such as progress), OSC 777 notify, bell.
     term.parser.registerOscHandler(9, (d) => { if (!/^\d;/.test(d)) notify(pane, d || 'notification'); return true; });
@@ -140,15 +180,16 @@
   }
 
   function history(node, run) {
-    const { term, fit } = makeTerm(node, false);
+    const { term, fit, search } = makeTerm(node, false);
     const entry = terms.get(pane.id);
     entry.view = term;
+    entry.viewSearch = search;
     const show = (r) => { if (r !== pane) { term.reset(); term.write('\x1b[?25l' + r.data); } };
     try { fit.fit(); } catch {}
     show(run);
     const ro = new ResizeObserver(() => { try { fit.fit(); } catch {} });
     ro.observe(node);
-    return { update: show, destroy: () => { ro.disconnect(); term.dispose(); if (entry.view === term) entry.view = null; } };
+    return { update: show, destroy: () => { ro.disconnect(); term.dispose(); if (entry.view === term) entry.view = entry.viewSearch = null; } };
   }
 
 </script>
@@ -165,7 +206,7 @@
   hidden={!rect}
   style:left="{rect?.x}px" style:top="{rect?.y}px" style:width="{rect?.w}px" style:height="{rect?.h}px"
   data-pane={pane.id}
-  onpointerdowncapture={() => !focused && focusPane(pane.id)}
+  onpointerdowncapture={(e) => !focused && !e.target.closest('.find') && focusPane(pane.id)}
   onmousedown={(e) => !e.target.closest('input') && e.preventDefault()}
   ondragover={(e) => e.dataTransfer.types.includes('text/plain') && !e.target.closest('input') && e.preventDefault()}
   ondrop={(e) => { if (e.target.closest('input')) return; e.preventDefault(); dropText(e.dataTransfer.getData('text/plain'), e.currentTarget); }}
@@ -182,6 +223,7 @@
         <button class="hist" class:on={menuOpen} title="History (Ctrl+; h)"
           onclick={() => (ui.runs = menuOpen ? null : pane.id)}>☰</button>
       {/if}
+      <button title="Search (Ctrl+F)" onclick={() => openFind(pane)}>⌕</button>
       <button title="Scroll to top (Ctrl+; Home)" onclick={() => scroll('top', pane.id)}>⤒</button>
       <button title="Scroll to bottom (Ctrl+; End)" onclick={() => scroll('bottom', pane.id)}>⤓</button>
       <button title="Run again (Ctrl+.)" onclick={() => rerun(pane)}>↻</button>
@@ -204,6 +246,19 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="pane-body" onmousedowncapture={bodyMousedown}
     onmousemovecapture={(e) => !e.buttons && shownTerm(pane.id)?.hasSelection() && e.stopPropagation()}>
+    {#if findOpen}
+      <div class="find" class:err={ferr || fres?.resultCount === 0}>
+        <input bind:this={findEl} bind:value={fq} spellcheck="false" autocomplete="off" placeholder="search output…"
+          oninput={() => runFind(false, true)} onkeydown={findKey} onfocus={() => { select(pane.id); ui.mode = 'pane'; }} />
+        <span class="count">{fq && fres ? (fres.resultIndex < 0 ? (fres.resultCount ? `${fres.resultCount}` : 'none') : `${fres.resultIndex + 1}/${fres.resultCount}`) : ferr ? 'bad regex' : ''}</span>
+        <button class:on={fopt.caseSensitive} title="Case-sensitive (Alt+C)" onclick={() => toggle('caseSensitive')}>Aa</button>
+        <button class:on={fopt.wholeWord} title="Whole word (Alt+W)" onclick={() => toggle('wholeWord')}>W</button>
+        <button class:on={fopt.regex} title="Regex (Alt+R)" onclick={() => toggle('regex')}>.*</button>
+        <button title="Previous (Shift+Enter)" onclick={() => runFind(true)}>↑</button>
+        <button title="Next (Enter)" onclick={() => runFind()}>↓</button>
+        <button title="Close (Esc)" onclick={closeFind}>✕</button>
+      </div>
+    {/if}
     <div class="term" class:hidden={pane.viewing != null} use:xterm></div>
     {#if viewed}<div class="term view" class:hidden={pane.viewing == null} use:history={shown}></div>{/if}
     {#if shown.status !== 'running' && (shown === pane ? !pane.gotOutput : !shown.data)}<div class="noout">no output</div>{/if}

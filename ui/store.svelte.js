@@ -29,6 +29,7 @@ export const ui = $state({
   comp: null,
   hsearch: null,           // { input, q } while a history search is open
   hints: null,             // { pane, typed, items } while Ctrl+; o labels links
+  find: null,              // { id, step } of the terminal whose search bar is open (a new object on each Ctrl+F)
   runs: null,              // id of the terminal whose history list is open
   gitpop: false,           // the git popup is open from Ctrl+; g and takes the keys
   settings: false,         // the settings panel is open
@@ -176,7 +177,8 @@ export async function focusPane(id = activeTab()?.selected) {
   ui.mode = 'pane';
   await tick();
   const p = paneById(id), t = terms.get(id);
-  if (ui.mode === 'pane' && activeTab()?.selected === id) (p?.status === 'running' ? shownTerm(id) : t?.input)?.focus();
+  const find = ui.find?.id === id && document.querySelector(`[data-pane="${id}"] .find input`);   // an open search keeps the keys
+  if (ui.mode === 'pane' && activeTab()?.selected === id) (find || (p?.status === 'running' ? shownTerm(id) : t?.input))?.focus();
 }
 
 // After the selected terminal changes or re-renders, keep the keyboard on it (or the prompt if there is none).
@@ -435,6 +437,20 @@ export function copySelection() {
   if (text) navigator.clipboard?.writeText(text).catch(() => {});
   t?.clearSelection();
 }
+// Search (Ctrl+F): the bar lives in Pane.svelte; each xterm has a SearchAddon (`search`, `viewSearch` for a past run's view).
+// `step` (F3: 1, Shift+F3: -1) also moves to the next / previous match.
+export function openFind(p = selected(), step = 0) { if (p) { ui.layer = false; ui.find = { id: p.id, step }; } }
+export function closeFind() {
+  const t = ui.find && terms.get(ui.find.id);
+  for (const s of [t?.search, t?.viewSearch]) s?.clearDecorations();
+  for (const x of [t?.term, t?.view]) x?.clearSelection();
+  ui.find = null;
+  focusPane();
+}
+export const findDecorations = () => {
+  const { term, css } = theme();
+  return { matchBorder: css.muted, matchOverviewRuler: css.muted, activeMatchBackground: term.selectionBackground, activeMatchBorder: term.cursor, activeMatchColorOverviewRuler: term.cursor };
+};
 export function selectAll() { selTerm()?.selectAll(); }
 export function scroll(how, id) {
   const t = id ? shownTerm(id) : selTerm();

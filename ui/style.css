@@ -170,6 +170,17 @@ kbd {
 .pane-body .term { width: 100%; height: 100%; overflow: hidden; }
 .pane-body .term.hidden { visibility: hidden; }
 .pane-body .term.view { position: absolute; inset: 6px 4px 4px 10px; width: auto; height: auto; }
+.find {
+  position: absolute; top: 4px; right: 8px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 3px 4px;
+  background: var(--head); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.3);
+}
+.find input { width: 180px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--pane); color: var(--text); font: 12px var(--mono); outline: none; }
+.find input:focus { border-color: var(--line-focus); }
+.find.err input { border-color: var(--err); }
+.find .count { min-width: 48px; text-align: center; color: var(--muted); font-size: 11px; }
+.find button { padding: 1px 5px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted); font: 12px var(--mono); cursor: pointer; }
+.find button:hover { background: var(--hover); color: var(--text); }
+.find button.on { color: var(--accent); border-color: currentColor; }
 .pane-body .noout { position: absolute; left: 12px; top: 6px; color: var(--muted); font: italic 12px var(--mono); }
 .pane-prompt {
   flex: none; display: flex; align-items: center; gap: 8px; padding: 3px 8px 4px 10px;

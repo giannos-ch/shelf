@@ -77,6 +77,8 @@ export const SHORTCUTS = [
   { ctx: 'any', label: 'Shift+PgUp / PgDn', keys: ['Shift+PageUp', 'Shift+PageDown'], desc: 'Scroll the output a page', run: (k) => S.scroll(k === 'Shift+PageUp' ? -1 : 1) },
   { ctx: 'any', label: 'Ctrl+PgUp / PgDn, Ctrl+[ / ]', keys: ['Ctrl+PageUp', 'Ctrl+PageDown', 'Ctrl+BracketLeft', 'Ctrl+BracketRight'], desc: 'Previous / next tab', run: (k) => S.shiftTab(['Ctrl+PageUp', 'Ctrl+BracketLeft'].includes(k) ? -1 : 1) },
   { ctx: 'any', label: 'Ctrl+1 … 9', keys: digits('Ctrl+'), desc: 'Go to tab', run: (k) => S.gotoTab(digitOf(k) - 1) },
+  { ctx: 'any', label: 'Ctrl+F', keys: ['Ctrl+KeyF'], when: () => !(ui.mode === 'pane' && running()), desc: 'Search the terminal’s output (in a running terminal ^F goes to the program: use Ctrl+; f)', run: () => S.openFind() },
+  { ctx: 'any', label: 'F3 / Shift+F3', keys: ['F3', 'Shift+F3'], when: () => !(ui.mode === 'pane' && running()), desc: 'Search and go to the next / previous match (in a running terminal F3 goes to the program)', run: (k) => S.openFind(undefined, k === 'F3' ? 1 : -1) },
   { ctx: 'any', label: 'Ctrl+;', keys: ['Ctrl+Semicolon'], desc: 'Command layer (see below)', run: () => (ui.layer = true) },
   { ctx: 'any', label: 'F1', keys: ['F1'], desc: 'This help', run: () => (ui.help = true) },
   { ctx: 'any', label: '…', desc: 'Terminal actions apply to the focused terminal, or to the last one while the prompt has focus' },
@@ -121,6 +123,7 @@ export const SHORTCUTS = [
   { ctx: 'layer', label: 'b', keys: ['KeyB'], hint: 'closed list', desc: 'Open the closed list and select its first entry', run: S.openSidebar },
   { ctx: 'layer', label: 'p', keys: ['KeyP'], hint: 'pin', desc: 'Pin / unpin (pinned terminals survive l and Ctrl+L)', run: () => S.togglePin() },
   { ctx: 'layer', label: 'o', keys: ['KeyO'], hint: 'open link', desc: 'Label the file links in the terminal; type a label to open it (Esc cancels)', run: () => showHints() },
+  { ctx: 'layer', label: 'f', keys: ['KeyF'], hint: 'find', desc: 'Search the terminal’s output (works in a running terminal too)', run: () => S.openFind() },
   { ctx: 'layer', label: 'h', keys: ['KeyH'], hint: 'history', desc: 'Open the terminal’s history list', run: () => S.openRuns() },
   { ctx: 'layer', label: 'g', keys: ['KeyG'], hint: 'git', desc: 'Open the git popup', run: () => (ui.gitpop = true) },
   { ctx: 'layer', label: 'Home / End', keys: ['Home', 'End'], hint: 'top/bottom', desc: 'Scroll the output to the top / bottom', run: (k) => S.scroll(k === 'Home' ? 'top' : 'bottom') },
@@ -133,6 +136,11 @@ export const SHORTCUTS = [
 
   { ctx: 'runs', label: '↑ ↓', keys: ['ArrowUp', 'ArrowDown'], desc: 'Select a newer / older run and show its output', run: (k) => S.stepRun(k === 'ArrowUp' ? 1 : -1) },
   { ctx: 'runs', label: 'Enter / Esc', keys: ['Enter', 'Escape'], desc: 'Close the list, keeping the selected run on screen', run: () => (ui.runs = null) },
+
+  { ctx: 'find', label: 'Enter / Shift+Enter, F3 / Shift+F3', desc: 'Next (older) / previous (newer) match; matches are highlighted as you type' },
+  { ctx: 'find', label: 'Alt+C / W / R', desc: 'Toggle case-sensitive / whole word / regex' },
+  { ctx: 'find', label: 'Ctrl+C', desc: 'The current match is selected: copy it (with no text selected in the box)' },
+  { ctx: 'find', label: 'Esc', desc: 'Close the search and go back to the terminal' },
 
   { ctx: 'git', label: '↑ ↓', desc: 'Select a row (in a diff: scroll it)' },
   { ctx: 'git', label: '→', desc: 'Open the commit’s or file’s popup beside it' },
@@ -164,6 +172,12 @@ export function onKeydown(e) {
   }
   if (ui.hints) { consume(e); hintKey(e); return; }
   if (ui.gitpop) { consume(e); S.handlers['git-key']?.(k); return; }
+  // In the search box only the app-wide shortcuts apply; it handles its own keys (Pane.svelte).
+  if (e.target.closest?.('.find')) {
+    const sc = k !== 'Ctrl+KeyF' && find('any', k);
+    if (sc) { consume(e); sc.run(k); }
+    return;
+  }
   const rk = ui.runs && find('runs', k);
   if (rk) { consume(e); rk.run(k); return; }
   if (ui.layer) {
