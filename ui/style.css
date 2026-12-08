@@ -141,8 +141,6 @@ kbd {
   color: var(--muted); cursor: pointer; display: grid; place-items: center; font-size: 12px;
 }
 .btns button:hover { background: var(--hover); color: var(--text); }
-.btns button.pin { filter: grayscale(1); opacity: .45; }
-.btns button.pin.on { filter: none; opacity: 1; }
 .btns button.close:hover { background: rgba(248,81,73,.18); color: var(--err); }
 .btns button.on { background: var(--hover); color: var(--text); }
 .btns button:disabled { opacity: .35; cursor: default; }

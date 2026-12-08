@@ -260,7 +260,7 @@ export async function runCommand(cmd, focus = false, inPane = false) {
 
 function addPane(tab, cmd, cwd) {
   const id = 'p' + (++paneSeq);
-  ui.panes.push({ id, tab: tab.id, cmd, cmds: [cmd], runs: [], viewing: null, cwd, runCwd: cwd, status: 'running', closed: false, closedAt: 0, pinned: false, notify: null, started: Date.now(), gotOutput: false, code: null, ms: null, reason: null });
+  ui.panes.push({ id, tab: tab.id, cmd, cmds: [cmd], runs: [], viewing: null, cwd, runCwd: cwd, status: 'running', closed: false, closedAt: 0, notify: null, started: Date.now(), gotOutput: false, code: null, ms: null, reason: null });
   return id;
 }
 
@@ -369,10 +369,6 @@ export function stepRun(d, p = selected()) {
   viewRun(p, i === p.runs.length ? null : i);
 }
 export function openRuns(p = selected()) { if (p?.runs.length) ui.runs = p.id; }
-
-const finished = () => L.leaves(activeTab()?.tree).map(paneById).filter((p) => p.status !== 'running' && !p.pinned);
-export function clearFinished() { for (const p of finished()) destroy(p); }
-export function togglePin(p = selected()) { if (p) p.pinned = !p.pinned; }
 
 // ------------------------------------------------------------- sidebar
 export function openSidebar() {
