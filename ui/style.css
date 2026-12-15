@@ -202,6 +202,7 @@ kbd {
 .queue .paused { color: var(--err); }
 .queue li.kb { background: var(--hover); box-shadow: inset 2px 0 var(--accent); }
 .queue .paused button:hover { color: var(--accent); }
+.tag.wants { color: var(--accent); }
 .xterm .xterm-viewport { background: transparent !important; }
 .xterm-viewport::-webkit-scrollbar, .completions::-webkit-scrollbar, .hlist::-webkit-scrollbar, .gitpop ::-webkit-scrollbar, .gitpop::-webkit-scrollbar { width: 8px; }
 .xterm-viewport::-webkit-scrollbar-thumb, .completions::-webkit-scrollbar-thumb, .hlist::-webkit-scrollbar-thumb, .gitpop::-webkit-scrollbar-thumb, .gitpop ::-webkit-scrollbar-thumb { background: var(--thumb); border-radius: 4px; }

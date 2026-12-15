@@ -23,6 +23,9 @@ npm install && npm start
 - ✍️ **The prompt is a real text box.** Mouse, multi-line, undo. History
   suggestions as you type: `gcm` finds `git commit -m …`. History and
   aliases are shared with zsh.
+- ⌨️ **Keys go where they're wanted.** When a command waits for input (a
+  password, a y/N, a REPL, vim), the keys move into it, and come back to the
+  prompt when it's done.
 - 🔗 **Click a path, land on the line.** `app.ts:42:7`, Python tracebacks,
   Node stacks, Rust, Go, pytest, `grep -n`… `Ctrl+click` opens your editor
   right there. `Ctrl+;` `o` labels every link if you'd rather not touch the

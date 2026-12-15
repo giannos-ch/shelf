@@ -8,7 +8,7 @@
   import { linksAt, openLink } from './links.js';
   import Prompt from './Prompt.svelte';
   import Queue from './Queue.svelte';
-  import { ui, insertText, termSelection, startTextDrag, dropText, shownTerm, terms, termOptions, refit, activeTab, tabById, promptPane, select, focusPane, rerun, viewRun, closePane, toggleMax, startDrag, tilde, fmtDur, fmtAgo, notify, scroll, openFind, closeFind, findDecorations } from './store.svelte.js';
+  import { ui, insertText, termSelection, startTextDrag, dropText, shownTerm, terms, termOptions, refit, activeTab, tabById, promptPane, select, focusPane, rerun, wantsChanged, viewRun, closePane, toggleMax, startDrag, tilde, fmtDur, fmtAgo, notify, scroll, openFind, closeFind, findDecorations } from './store.svelte.js';
 
   let { pane, rect, selected, maximized } = $props();
   let inputEl = $state();
@@ -133,6 +133,9 @@
       return true;
     });
     term.onBell(() => notify(pane, 'bell'));
+    // Programs that take keys say so: alternate screen (full-screen apps), bracketed paste (line editors, REPLs), mouse reporting.
+    entry.modes = () => term.buffer.active.type === 'alternate' || term.modes.bracketedPasteMode || term.modes.mouseTrackingMode !== 'none';
+    term.onWriteParsed(() => pane.status === 'running' && !!entry.modes() !== pane.wants && wantsChanged(pane));
     // Keys and mouse reports reach the program only while this terminal has focus and is on screen.
     term.onData((data) => {
       if (ui.mode === 'pane' && activeTab()?.selected === pane.id && pane.status === 'running' && pane.viewing == null) send({ type: 'input', id: pane.id, data });
@@ -215,6 +218,7 @@
     <span class="cmd" title={shown.cmd}>{oneLine(shown.cmd)}</span>
     {#if pane.viewing != null}<span class="tag">history</span>{/if}
     {#if pane.notify}<span class="tag notify" title={pane.notify}>{pane.notify}</span>{/if}
+    {#if pane.wants}<span class="tag wants" title="The command is waiting for input">input</span>{/if}
     <span class="meta">{meta}{#if badge}{' · '}<span class="code">{badge}</span>{/if}</span>
     <span class="btns">
       {#if rows.length > 1}

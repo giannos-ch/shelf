@@ -36,6 +36,11 @@
       </select>
     </label>
     <label>
+      <span>Auto-focus</span>
+      <input type="checkbox" checked={ui.prefs.autoFocus} onchange={(e) => savePrefs({ autoFocus: e.target.checked })} />
+      <small>When a command started from its own prompt waits for input (a password, a y/N, vim, a REPL), the keys move into its terminal, and stay there until it finishes. Waiting reads are seen on Linux; elsewhere only full-screen programs and line editors.</small>
+    </label>
+    <label>
       <span>Shortcuts</span>
       <textarea rows="9" spellcheck="false" placeholder="automatic" value={ui.prefs.shortcuts.join('\n')} onchange={(e) => savePrefs({ shortcuts: lines(e) })}></textarea>
       <small>Ctrl+; then 1 … 9 runs line 1 … 9. An empty line is filled with a command you run often.</small>

@@ -7,7 +7,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn, execFile } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 const { EventEmitter } = require('events');
 
 const SHELL = '/bin/bash';   // completion (compgen)
@@ -31,6 +31,7 @@ function spawnPty(file, args, { cwd, env, cols, rows }) {
     return {
       onData: (cb) => p.onData(cb),
       onExit: (cb) => p.onExit(({ exitCode, signal }) => cb(signal ? 128 + signal : exitCode)),
+      pid: p.pid,
       write: (d) => p.write(d),
       resize: (c, r) => { try { p.resize(c, r); } catch {} },
       kill: () => { try { process.kill(-p.pid, 'SIGHUP'); } catch {} try { p.kill(); } catch {} },
@@ -48,10 +49,58 @@ function spawnPty(file, args, { cwd, env, cols, rows }) {
   return {
     onData: (cb) => { p.stdout.on('data', cb); p.stderr.on('data', cb); },
     onExit: (cb) => p.on('close', (code, sig) => cb(code ?? (sig ? 128 + (os.constants.signals[sig] || 0) : 1))),
+    pid: p.pid,   // the bridge; its own reads are from a pipe, so waitingForInput only matches the command's processes
     write: (d) => { if (p.stdin.writable) p.stdin.write(d); },
     resize: (c, r) => { if (p.stdio[3].writable) p.stdio[3].write(`${c} ${r}\n`); },
     kill: () => { try { p.kill('SIGTERM'); } catch {} },
   };
+}
+
+// Whether a process under `pid` waits for keys (Linux, from /proc/<pid>/syscall): blocked in `read` on a tty fd,
+// or in select/pselect6 on fd 0 alone (nfds 1), or poll/ppoll on one fd that is a tty (the python REPL, line readers).
+// ponytail: misses epoll-based programs (node's REPL); the UI also watches xterm's alt screen / bracketed paste / mouse modes.
+const SYSCALLS = process.platform === 'linux' && { x64: { read: 0, select: 23, pselect6: 270, poll: 7, ppoll: 271 }, arm64: { read: 63, pselect6: 72, ppoll: 73 } }[process.arch];
+const isTty = (pid, fd) => /^\/dev\/(pts\/\d+|tty)$/.test(fs.readlinkSync(`/proc/${pid}/fd/${fd}`));
+// For a process we can't read (setuid: sudo, su, passwd): its tty (from the world-readable /proc/<pid>/stat)
+// has echo off and canonical mode on, i.e. a password prompt.
+// ponytail: misses root commands reading stdin normally (`sudo cat`); spawns stty each poll while sudo runs.
+function passwordPrompt(pid) {
+  const tty = Number(fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')[4]);
+  const major = (tty >> 8) & 0xfff, minor = (tty & 0xff) | ((tty >> 12) & 0xfff00);
+  if (major < 136 || major > 143) return false;
+  const lflag = parseInt(execFileSync('stty', ['-F', `/dev/pts/${minor + (major - 136) * 256}`, '-g'], { encoding: 'utf8' }).split(':')[3], 16);
+  return !(lflag & 0o10) && !!(lflag & 0o2);   // !ECHO && ICANON
+}
+function readsKeys(pid) {
+  const [nr, a0, a1] = fs.readFileSync(`/proc/${pid}/syscall`, 'utf8').split(' ').map((x) => parseInt(x, x.startsWith('0x') ? 16 : 10));
+  const S = SYSCALLS;
+  if (nr === S.read) return isTty(pid, a0);
+  if (nr === S.select || nr === S.pselect6) return a0 === 1 && isTty(pid, 0);
+  if ((nr === S.poll || nr === S.ppoll) && a1 === 1) {   // struct pollfd { int fd; … } at a0
+    const fd = fs.openSync(`/proc/${pid}/mem`, 'r'), buf = Buffer.alloc(4);
+    try { fs.readSync(fd, buf, 0, 4, a0); } finally { fs.closeSync(fd); }
+    return isTty(pid, buf.readInt32LE(0));
+  }
+  return false;
+}
+function waitingForInput(pid) {
+  const seen = new Set(), todo = [pid];
+  let ttyChecked = false;
+  while (todo.length) {
+    const p = todo.pop();
+    if (seen.has(p)) continue;
+    seen.add(p);
+    try { if (readsKeys(p)) return true; } catch (e) {
+      if (e.code === 'EACCES' && !ttyChecked) {
+        ttyChecked = true;
+        try { if (passwordPrompt(p)) return true; } catch {}
+      }
+    }
+    try {
+      for (const t of fs.readdirSync(`/proc/${p}/task`)) todo.push(...fs.readFileSync(`/proc/${p}/task/${t}/children`, 'utf8').split(' ').filter(Boolean).map(Number));
+    } catch {}
+  }
+  return false;
 }
 
 // Runs the user's command, then records the final cwd and exported env so the
@@ -181,6 +230,7 @@ const SETTINGS = {   // name: [default, valid?]
   fontSize: [13, (v) => Number.isInteger(v) && v >= 8 && v <= 32],
   fontFamily: ['', (v) => typeof v === 'string'],
   cursorStyle: ['block', (v) => ['block', 'bar', 'underline'].includes(v)],
+  autoFocus: [true, (v) => typeof v === 'boolean'],   // move the keys into a command's terminal while it waits for input
   shortcuts: [[], (v) => Array.isArray(v) && v.length <= 9 && v.every((s) => typeof s === 'string')],   // pinned Ctrl+; 1-9 commands, '' = automatic
 };
 const settings = {};
@@ -306,7 +356,8 @@ class Session extends EventEmitter {
 
   run(msg) {
     const id = String(msg.id);
-    if (this.runs.has(id)) this.runs.get(id).pty.kill();
+    const old = this.runs.get(id);
+    if (old) { clearInterval(old.poll); old.pty.kill(); }   // a rerun: the old poll's late `waiting` would hit the new run
     const state = this.stateFor(msg.tab);
     const startCwd = msg.cwd && fs.existsSync(msg.cwd) ? msg.cwd : (fs.existsSync(state.cwd) ? state.cwd : os.homedir());
     const startEnv = { ...state.env };
@@ -315,10 +366,16 @@ class Session extends EventEmitter {
       cwd: startCwd, env, cols: msg.cols || 80, rows: msg.rows || 24,
     });
     const started = Date.now();
-    this.runs.set(id, { pty });
+    let waiting = false;
+    const poll = SYSCALLS && pty.pid && setInterval(() => {
+      const w = waitingForInput(pty.pid);
+      if (w !== waiting) this.emit('message', { type: 'waiting', id, on: (waiting = w) });
+    }, 150);
+    this.runs.set(id, { pty, poll });
     this.emit('message', { type: 'started', id, cwd: startCwd });
     pty.onData((data) => this.emit('message', { type: 'data', id, data }));
     pty.onExit((code) => {
+      clearInterval(poll);
       if (this.runs.get(id)?.pty !== pty) return;   // superseded by a rerun
       this.runs.delete(id);
       const { typed } = collect(env, state, startCwd, startEnv);
@@ -437,7 +494,7 @@ class Session extends EventEmitter {
   }
 
   killAll() {
-    for (const { pty } of this.runs.values()) pty.kill();
+    for (const { pty, poll } of this.runs.values()) { clearInterval(poll); pty.kill(); }
     this.runs.clear();
   }
 

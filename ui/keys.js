@@ -88,6 +88,7 @@ export const SHORTCUTS = [
 
   { ctx: 'prompt', label: 'Enter', desc: 'Run in the full-width bottom terminal (none: in a new one); while it is busy, add to its waiting list (with history matches shown: pick the selected one). With no text: resume a paused waiting list' },
   { ctx: 'prompt', label: 'Ctrl+Enter', desc: 'Run in a new terminal, full width at the bottom, and focus its prompt' },
+  { ctx: 'prompt', label: '…', desc: 'A command waiting for input gets the keys, and gives them back a second after it stops (setting: auto-focus)' },
   { ctx: 'prompt', label: 'Shift+Enter', desc: 'New line' },
   { ctx: 'prompt', label: 'Tab', desc: 'Pick the selected history match (→ at line end too), else complete' },
   { ctx: 'prompt', label: '↑ ↓ (typing)', desc: 'Select among history matches shown while typing' },

@@ -34,7 +34,7 @@ export const ui = $state({
   queue: null,             // { id, i } while Ctrl+; q selects in a terminal's waiting list (takes the keys)
   gitpop: false,           // the git popup is open from Ctrl+; g and takes the keys
   settings: false,         // the settings panel is open
-  prefs: { editor: '', theme: 'dark', fontSize: 13, fontFamily: '', cursorStyle: 'block', shortcuts: [] },   // core.js's SETTINGS, saved in prefsFile
+  prefs: { editor: '', theme: 'dark', fontSize: 13, fontFamily: '', cursorStyle: 'block', autoFocus: true, shortcuts: [] },   // core.js's SETTINGS, saved in prefsFile
   prefsFile: '',
   now: Date.now(),
 });
@@ -132,6 +132,7 @@ function onMessage(m) {
       for (const q of ui.panes) if (q.tab === m.tab && q.status !== 'running') q.cwd = m.cwd;
       break;
     case 'started': if (p) p.cwd = p.runCwd = m.cwd; break;
+    case 'waiting': if (p) { p.waiting = m.on; wantsChanged(p); } break;
     case 'data':
       if (p && !p.gotOutput) p.gotOutput = true;
       { const t = terms.get(m.id); if (t) { t.buf += m.data; t.term.write(m.data); } }
@@ -159,6 +160,7 @@ function finish(p, code, ms, reason = null, typed = '') {
     t.term.options.cursorBlink = false;
     t.term.write('\x1b[?25l');
   }
+  p.waiting = p.wants = false;
   // Keys the command never read move into the terminal's own prompt, unless something is typed there already.
   if (typed) tick().then(() => { const i = t?.input; if (i && !i.value) { i.value = typed; i.selectionStart = i.selectionEnd = typed.length; } });
   // Focus follows the terminal into its own prompt.
@@ -213,6 +215,18 @@ export function resume(p = selected() ?? promptPane()) {
   if (p.status !== 'running' && p.queue.length) runInPane(p, p.queue.shift());
 }
 
+// ------------------------------------------------- waiting for input
+// `wants`: the command waits for keys (core saw it reading the terminal, or the program switched xterm to the
+// alternate screen, bracketed paste or mouse reporting). With the autoFocus setting, a command started from its
+// own empty prompt gets the keys when it first wants them and keeps them until it finishes (finish refocuses).
+const inOwnPrompt = (p) => { const i = terms.get(p.id)?.input; return !!i && document.activeElement === i && !i.value; };
+export function wantsChanged(p) {
+  const t = terms.get(p.id);
+  const wants = p.status === 'running' && (p.waiting || !!t?.modes?.());
+  if (wants === p.wants) return;
+  p.wants = wants;
+  if (wants && ui.prefs.autoFocus && p.tab === ui.active && inOwnPrompt(p)) focusPane(p.id);
+}
 const focusOwnPrompt = (p) => (isPromptPane(p) ? focusPrompt() : terms.get(p.id)?.input?.focus());
 
 // ------------------------------------------------------- notifications
@@ -313,7 +327,7 @@ function start(id, cwd) {
   const p = paneById(id), t = terms.get(id);
   if (!p || !t) return;
   try { t.fit.fit(); } catch {}
-  Object.assign(p, { status: 'running', started: Date.now(), gotOutput: false, code: null, ms: null, reason: null, viewing: null, moved: false });
+  Object.assign(p, { status: 'running', started: Date.now(), gotOutput: false, code: null, ms: null, reason: null, viewing: null, waiting: false, wants: false, moved: false });
   t.buf = '';
   if (ui.runs === id) ui.runs = null;
   ui.now = Date.now();
@@ -323,14 +337,15 @@ function start(id, cwd) {
   const { cols, rows } = t.term;
   t.lastSize = { cols, rows };
   send({ type: 'run', id, tab: p.tab, cmd: p.cmd, cols, rows, cwd });
-  // Started from its own prompt (Enter there), the keys stay in the prompt.
+  // Started from its own prompt (Enter there), the keys stay in the prompt; autoFocus moves them in when it wants input.
   if (selected() === p && document.activeElement !== t.input) refocus();
 }
 
 const CD = /^cd(?:\s+([^\s'"`$\\;&|<>(){}*?[\]!#]+))?$/;
 
 // Runs a command in a new terminal (Ctrl+Enter in a prompt, terminal editors): docked by `place(id)`, else full width
-// at the bottom, so it wears the main prompt. focus: true focuses it, 'prompt' focuses its prompt.
+// at the bottom, so it wears the main prompt. focus: true focuses it, 'prompt' focuses its prompt (the keys move
+// into it when it reads input).
 export async function runCommand(cmd, focus = false, cwd = activeTab()?.cwd, place) {
   const tab = activeTab();
   const id = addPane(tab, cmd, cwd);
@@ -367,7 +382,7 @@ export function submitMain(cmd) {
 
 function addPane(tab, cmd, cwd, extra = {}) {
   const id = 'p' + (++paneSeq);
-  ui.panes.push({ id, tab: tab.id, cmd, cmds: cmd ? [cmd] : [], runs: [], viewing: null, cwd, runCwd: cwd, status: 'running', closed: false, closedAt: 0, notify: null, started: Date.now(), gotOutput: false, code: null, ms: null, reason: null, queue: [], paused: false, moved: false, ...extra });
+  ui.panes.push({ id, tab: tab.id, cmd, cmds: cmd ? [cmd] : [], runs: [], viewing: null, cwd, runCwd: cwd, status: 'running', closed: false, closedAt: 0, notify: null, started: Date.now(), gotOutput: false, code: null, ms: null, reason: null, queue: [], paused: false, waiting: false, wants: false, moved: false, ...extra });
   return id;
 }
 // Run the terminal's command again in a new terminal beside it, split along its longer side.
