@@ -120,7 +120,12 @@ export function init() {
 function onMessage(m) {
   const p = m.id ? paneById(m.id) : null;
   switch (m.type) {
-    case 'state': ui.home = m.home; if (m.tab && tabById(m.tab)) Object.assign(tabById(m.tab), { cwd: m.cwd, git: m.git }); break;
+    case 'state':
+      ui.home = m.home;
+      if (m.tab && tabById(m.tab)) Object.assign(tabById(m.tab), { cwd: m.cwd, git: m.git });
+      // The tab's directory is every pane's: idle ones follow it now, running ones when they exit (core sends it then).
+      for (const q of ui.panes) if (q.tab === m.tab && q.status !== 'running') q.cwd = m.cwd;
+      break;
     case 'started': if (p) p.cwd = p.runCwd = m.cwd; break;
     case 'data':
       if (p && !p.gotOutput) p.gotOutput = true;

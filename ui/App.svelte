@@ -58,12 +58,12 @@
     <aside id="sidebar" onmousedown={(e) => e.preventDefault()}>
       <div class="side-head">Closed <span class="muted">· Ctrl+; b to select · Enter reopens</span></div>
       {#each closed as p (p.id)}
-        <div class="closed-item" class:notify={p.notify} class:sel={ui.mode === 'side' && ui.sideSel === p.id} title="{p.cmd}&#10;{p.cwd}">
+        <div class="closed-item" class:notify={p.notify} class:sel={ui.mode === 'side' && ui.sideSel === p.id} title="{p.cmd}&#10;{p.runCwd}">
           <button class="reopen" onclick={() => reopen(p)}>
             <span class="dot {p.status}"></span>
             <span class="cmd">{p.cmd.replace(/\n/g, ' ⏎ ')}</span>
             {#if p.notify}<span class="tag notify">{p.notify}</span>{/if}
-            <span class="where">{tilde(p.cwd)}</span>
+            <span class="where">{tilde(p.runCwd)}</span>
           </button>
           <button class="x" title="{p.status === 'running' ? 'Kill and remove' : 'Remove'} (k)" onclick={() => destroy(p)}>✕</button>
         </div>

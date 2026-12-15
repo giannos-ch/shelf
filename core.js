@@ -321,10 +321,10 @@ class Session extends EventEmitter {
     pty.onExit((code) => {
       if (this.runs.get(id)?.pty !== pty) return;   // superseded by a rerun
       this.runs.delete(id);
-      const { endCwd, typed } = collect(env, state, startCwd, startEnv);
+      const { typed } = collect(env, state, startCwd, startEnv);
       // Give trailing output a moment to flush before announcing exit.
       setTimeout(() => {
-        this.emit('message', { type: 'exit', id, code, ms: Date.now() - started, cwd: endCwd || startCwd, ...(typed && { typed }) });
+        this.emit('message', { type: 'exit', id, code, ms: Date.now() - started, cwd: state.cwd, ...(typed && { typed }) });
         this.emitState(msg.tab);
       }, 30);
     });
