@@ -8,10 +8,12 @@
   import { linksAt, openLink } from './links.js';
   import Prompt from './Prompt.svelte';
   import Queue from './Queue.svelte';
-  import { ui, insertText, termSelection, startTextDrag, dropText, shownTerm, terms, termOptions, refit, activeTab, tabById, promptPane, select, focusPane, rerun, wantsChanged, viewRun, closePane, minimize, toggleMax, startDrag, tilde, fmtDur, fmtAgo, notify, scroll, openFind, closeFind, findDecorations } from './store.svelte.js';
+  import { ui, insertText, termSelection, startTextDrag, dropText, shownTerm, terms, termOptions, refit, activeTab, tabById, promptPane, select, focusPane, rerun, wantsChanged, viewRun, closePane, minimize, restore, keepPeek, hidePeek, toggleMax, startDrag, tilde, fmtDur, fmtAgo, notify, scroll, openFind, closeFind, findDecorations } from './store.svelte.js';
 
   let { pane, rect, selected, maximized } = $props();
   let inputEl = $state();
+  const peek = $derived(rect?.peek);   // minimized, shown in its pill's popover: a click anywhere restores it
+  const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
   const focused = $derived(selected && ui.mode === 'pane');
   $effect(() => { const e = terms.get(pane.id); if (e) e.input = inputEl; });
   $effect(() => { pane.status; terms.get(pane.id)?.align?.(); });
@@ -204,10 +206,14 @@
   class:notify={pane.notify}
   class:last={ui.mode === 'prompt' ? promptPane(tabById(pane.tab)) === pane : selected && !focused}
   class:dragging={ui.drag?.id === pane.id}
+  class:peek
   hidden={!rect}
   style:left="{rect?.x}px" style:top="{rect?.y}px" style:width="{rect?.w}px" style:height="{rect?.h}px"
   data-pane={pane.id}
-  onpointerdowncapture={(e) => (!focused || pane.status === 'running') && !e.target.closest('.find, .pane-prompt, .queue') && focusPane(pane.id)}
+  onmouseenter={() => peek && keepPeek()} onmouseleave={() => peek && hidePeek()}
+  onmousedowncapture={(e) => peek && stop(e)}
+  onclickcapture={(e) => { if (peek) { stop(e); restore(tabById(pane.tab).minimized.find((m) => m.id === pane.id)); } }}
+  onpointerdowncapture={(e) => peek ? stop(e) : (!focused || pane.status === 'running') && !e.target.closest('.find, .pane-prompt, .queue') && focusPane(pane.id)}
   onmousedown={(e) => !e.target.closest('input, textarea') && e.preventDefault()}
   ondragover={(e) => e.dataTransfer.types.includes('text/plain') && !e.target.closest('input, textarea') && e.preventDefault()}
   ondrop={(e) => { if (e.target.closest('input, textarea')) return; e.preventDefault(); dropText(e.dataTransfer.getData('text/plain'), e.currentTarget); }}

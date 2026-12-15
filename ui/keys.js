@@ -126,6 +126,7 @@ export const SHORTCUTS = [
   { ctx: 'layer', label: 'q', keys: ['KeyQ'], hint: 'waiting list', desc: 'Select in the terminal’s waiting list with the keys', run: () => S.openQueue() },
   { ctx: 'layer', label: 'k', keys: ['KeyK'], hint: 'kill', desc: 'Kill the command', run: () => S.kill() },
   { ctx: 'layer', label: 'u', keys: ['KeyU'], hint: 'restore', desc: 'Restore the last minimized terminal', run: () => S.restore() },
+  { ctx: 'layer', label: 'm', keys: ['KeyM'], hint: 'minimized', desc: 'Look through the minimized terminals', run: () => S.peek(undefined, true) },
   { ctx: 'layer', label: 'o', keys: ['KeyO'], hint: 'open link', desc: 'Label the file links in the terminal; type a label to open it (Esc cancels)', run: () => showHints() },
   { ctx: 'layer', label: 'f', keys: ['KeyF'], hint: 'find', desc: 'Search the terminal’s output (works in a running terminal too)', run: () => S.openFind() },
   { ctx: 'layer', label: 'h', keys: ['KeyH'], hint: 'history', desc: 'Open the terminal’s history list', run: () => S.openRuns() },
@@ -149,6 +150,12 @@ export const SHORTCUTS = [
   { ctx: 'git', label: '→', desc: 'Open the commit’s or file’s popup beside it' },
   { ctx: 'git', label: 'Enter', desc: 'Same as clicking the row' },
   { ctx: 'git', label: '← / Esc', desc: 'Close the last popup' },
+
+  { ctx: 'peek', label: '← →', desc: 'Show the previous / next minimized terminal' },
+  { ctx: 'peek', label: '↑ ↓', desc: 'Scroll its output' },
+  { ctx: 'peek', label: 'Enter', desc: 'Restore it (same as clicking it)' },
+  { ctx: 'peek', label: 'Delete', desc: 'Close it, asking first if it is running' },
+  { ctx: 'peek', label: 'Esc', desc: 'Close the popover' },
 
   { ctx: 'queue', label: '↑ ↓', desc: 'Select a waiting command' },
   { ctx: 'queue', label: 'Enter', desc: 'Run it now, in a new terminal if this one is busy' },
@@ -175,6 +182,7 @@ export function onKeydown(e) {
   }
   if (ui.hints) { consume(e); hintKey(e); return; }
   if (ui.gitpop) { consume(e); S.handlers['git-key']?.(k); return; }
+  if (ui.peek?.keys) { consume(e); S.peekKey(k); return; }
   if (ui.queue) { consume(e); S.queueKey(k); return; }
   // In the search box only the app-wide shortcuts apply; it handles its own keys (Pane.svelte).
   if (e.target.closest?.('.find')) {

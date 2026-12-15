@@ -9,13 +9,18 @@
   import { platform, send } from './conn.js';
   import {
     ui, els, init, activeTab, promptPane, tabById, paneById, layoutOf, tabTitle, tilde, focusPrompt,
-    newTab, closeTab, gotoTab, startTabDrag, restore, tabNotified, startResize, openSettings,
+    newTab, closeTab, gotoTab, startTabDrag, restore, peek, hidePeek, tabNotified, startResize, openSettings,
   } from './store.svelte.js';
 
   let desk;
   const tab = $derived(activeTab());
   const layout = $derived(layoutOf(tab));
-  const SECTIONS = [['any', 'Anywhere'], ['prompt', 'Prompt'], ['pane', 'Pane'], ['layer', 'Command layer (Ctrl+; then…)'], ['find', 'Search (Ctrl+F)'], ['runs', 'History list (Ctrl+; h)'], ['git', 'Git popup (Ctrl+; g)'], ['queue', 'Waiting list (Ctrl+; q)']];
+  const SECTIONS = [['any', 'Anywhere'], ['prompt', 'Prompt'], ['pane', 'Pane'], ['layer', 'Command layer (Ctrl+; then…)'], ['find', 'Search (Ctrl+F)'], ['runs', 'History list (Ctrl+; h)'], ['git', 'Git popup (Ctrl+; g)'], ['peek', 'Minimized terminals (Ctrl+; m)'], ['queue', 'Waiting list (Ctrl+; q)']];
+  // The peeked terminal's box, under its pill: three quarters of the desk each way.
+  const peeked = $derived.by(() => {
+    const w = 0.75 * ui.desk.w, h = 0.75 * ui.desk.h;
+    return ui.peek && { peek: true, w, h, x: Math.max(6, Math.min(ui.peek.left, ui.desk.w - w - 6)), y: 6 };
+  });
   const px = (r) => `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
 
   onMount(() => { els.desk = desk; init(); focusPrompt(); });   // not $effect: init reads ui.tabs, so a new tab would re-run it (hello resets every tab)
@@ -26,7 +31,7 @@
   $effect(() => { document.title = `${tilde(tab?.cwd || '')} — Shelf`; });
 </script>
 
-<svelte:window onkeydowncapture={onKeydown} />
+<svelte:window onkeydowncapture={onKeydown} onpointerdown={(e) => ui.peek && !e.target.closest('.pill') && (ui.peek = null)} />
 
 <!-- mousedown is cancelled so clicks here leave the keyboard where it was -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -48,7 +53,9 @@
   {#each tab?.minimized ?? [] as m (m.id)}
     {@const p = paneById(m.id)}
     {#if p}
-      <button class="pill" class:notify={p.notify} title="{p.cmd}&#10;Click to restore (Ctrl+; u: the last one)" onclick={() => restore(m)}>
+      <!-- mousemove, not mouseenter: a pill that slides under a still pointer doesn't open -->
+      <button class="pill" class:notify={p.notify} class:on={ui.peek?.id === m.id} data-pill={m.id}
+        onmousemove={(e) => (e.movementX || e.movementY) && peek(m.id)} onmouseleave={hidePeek} onclick={() => restore(m)}>
         <span class="dot {p.status}"></span><span class="name">{p.cmd.replace(/\n/g, ' ⏎ ')}</span>
       </button>
     {/if}
@@ -68,7 +75,7 @@
     {@const t = tabById(pane.tab)}
     <Pane
       {pane}
-      rect={pane.tab === ui.active ? layout.panes.get(pane.id) : null}
+      rect={ui.peek?.id === pane.id ? peeked : pane.tab === ui.active ? layout.panes.get(pane.id) : null}
       selected={t?.selected === pane.id}
       maximized={t?.maximized === pane.id}
     />

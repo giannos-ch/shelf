@@ -59,7 +59,7 @@ kbd {
   background: var(--head); color: var(--muted); font: 11.5px/1.45 var(--mono);
 }
 #tabs > .pill { display: flex; align-items: center; align-self: center; gap: 6px; min-width: 26px; max-width: 160px; margin: 0 2px; }
-#tabs > .pill:hover { border-color: var(--accent); color: var(--text); }
+#tabs > .pill:hover, #tabs > .pill.on { border-color: var(--accent); color: var(--text); }
 .spacer { flex: 1; }
 
 /* ------------------------------------------------------------- desk */
@@ -98,6 +98,8 @@ kbd {
 .pane.focused { border-color: var(--line-focus); box-shadow: 0 0 0 1px var(--line-focus); }
 .pane.last { border-color: rgba(91,141,239,.45); }
 .pane.dragging { opacity: .55; }
+.pane.peek { z-index: 30; box-shadow: 0 6px 24px rgba(0,0,0,.35); cursor: pointer; }
+.pane.peek .btns { display: none; }
 
 .pane-head {
   display: flex; align-items: center; gap: 8px;

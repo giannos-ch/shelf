@@ -31,6 +31,7 @@ export const ui = $state({
   runs: null,              // id of the terminal whose history list is open
   queue: null,             // { id, i } while Ctrl+; q selects in a terminal's waiting list (takes the keys)
   gitpop: false,           // the git popup is open from Ctrl+; g and takes the keys
+  peek: null,              // { id, left, keys } of the minimized terminal shown in a popover under its pill; `keys`: opened by Ctrl+; m, takes the keys
   settings: false,         // the settings panel is open
   prefs: { editor: '', theme: 'dark', fontSize: 13, fontFamily: '', cursorStyle: 'block', autoFocus: true, shortcuts: [] },   // core.js's SETTINGS, saved in prefsFile
   prefsFile: '',
@@ -414,10 +415,35 @@ export function restore(m = activeTab()?.minimized.at(-1)) {
   if (!tab) return;
   const same = JSON.stringify(L.remove(m.tree, p.id)) === JSON.stringify(tab.tree);
   tab.minimized = tab.minimized.filter((x) => x.id !== p.id);
+  ui.peek = null;
   p.notify = null;
   insertInto(tab, p.id);
   if (same) tab.tree = m.tree;
   focusPane(p.id);
+}
+
+// The popover of a minimized terminal: the pane itself, shown over the desk under its pill. Closing waits a moment
+// so the pointer can cross from the pill.
+let peekTimer;
+export const keepPeek = () => clearTimeout(peekTimer);
+export const hidePeek = () => { keepPeek(); peekTimer = setTimeout(() => (ui.peek = null), 200); };
+export function peek(id = activeTab()?.minimized.at(-1)?.id, keys = !!ui.peek?.keys) {
+  keepPeek();
+  const pill = document.querySelector(`[data-pill="${id}"]`);
+  if (pill && ui.peek?.id !== id) ui.peek = { id, keys, left: pill.getBoundingClientRect().left - els.desk.getBoundingClientRect().left };
+  else if (pill) ui.peek.keys = keys;
+}
+export function peekKey(k) {
+  const ms = activeTab().minimized, i = ms.findIndex((m) => m.id === ui.peek.id), { id } = ui.peek;
+  if (k === 'ArrowLeft' || k === 'ArrowRight') peek(ms[i + (k === 'ArrowLeft' ? -1 : 1)]?.id ?? id);
+  else if (k === 'ArrowUp' || k === 'ArrowDown') shownTerm(id)?.scrollLines(k === 'ArrowUp' ? -3 : 3);
+  else if (k === 'Enter') restore(ms[i]);
+  else if (k === 'Escape') ui.peek = null;
+  else if (k === 'Delete') {
+    const next = ms[i + 1] ?? ms[i - 1];
+    closePane(paneById(id));
+    if (next && !paneById(id)) tick().then(() => peek(next.id, true));
+  }
 }
 
 // Removes a terminal for good, asking first if its command is still running.
@@ -433,6 +459,7 @@ function destroy(p) {
   detach(p);
   const tab = tabById(p.tab);
   tab.minimized = tab.minimized.filter((m) => m.id !== p.id);
+  if (ui.peek?.id === p.id) ui.peek = null;
   terms.get(p.id)?.term.dispose();
   terms.delete(p.id);
   ui.panes.splice(ui.panes.indexOf(p), 1);
