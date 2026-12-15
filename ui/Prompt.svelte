@@ -54,7 +54,7 @@
   {#if ui.comp && ui.comp.input === input}<Completions />{/if}
   {#if ui.hsearch && ui.hsearch.input === input}<HistorySearch />{/if}
   {#if main}
-    <div id="cwd" title={cwd}><bdi>{tilde(cwd)}{#if git}<span class="git" class:dirty={git.dirty} role="status" onmouseenter={(e) => els.gitPop.show(e.currentTarget)} onmouseleave={() => els.gitPop.hide()}><span class="mark">{git.dirty ? '●' : '✓'}</span>{git.branch}{#if git.pr}<button class="pr" title={git.pr.url} onpointerdown={(e) => e.preventDefault()} onclick={() => send({ type: 'open-pr', tab: ui.active })}>#{git.pr.number}</button>{/if}{#if git.ahead}<span class="ab">↑{git.ahead}</span>{/if}{#if git.behind}<span class="ab">↓{git.behind}</span>{/if}</span>{/if} ❯</bdi></div>
+    <div id="cwd" title={cwd}><bdi>{tilde(cwd)}{#if git}<span class="pill git" class:dirty={git.dirty} role="status" onmouseenter={(e) => els.gitPop.show(e.currentTarget)} onmouseleave={() => els.gitPop.hide()}><span class="mark">{git.dirty ? '●' : '✓'}</span>{git.branch}{#if git.pr}<button class="pr" title={git.pr.url} onpointerdown={(e) => e.preventDefault()} onclick={() => send({ type: 'open-pr', tab: ui.active })}>#{git.pr.number}</button>{/if}{#if git.ahead}<span class="ab">↑{git.ahead}</span>{/if}{#if git.behind}<span class="ab">↓{git.behind}</span>{/if}</span>{/if} ❯</bdi></div>
     <textarea bind:this={input} rows="1" {...attrs}></textarea>
   {:else}
     <span class="where"><bdi>{tilde(cwd)} ❯</bdi></span>

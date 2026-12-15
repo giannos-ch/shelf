@@ -1,7 +1,7 @@
 <script>
   // A terminal's waiting list: commands Enter queued while it was busy, run in order as each one finishes.
   // A failure pauses it; drag an entry out to run it in a new terminal.
-  import { ui, startDrag, unqueue, resume, runNow, runBeside } from './store.svelte.js';
+  import { ui, startDrag, unqueue, resume, runNow } from './store.svelte.js';
   let { pane } = $props();
 </script>
 
@@ -20,7 +20,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <li class:kb={ui.queue?.id === pane.id && ui.queue.i === i} title="Drag out to run it in a new terminal" onpointerdown={(e) => !e.target.closest('button') && startDrag(e, pane.id, i)}>
         <span class="cmd">⏳ {cmd.replace(/\n/g, ' ⏎ ')}</span>
-        <button title={pane.status === 'running' ? 'Run it now in a new terminal' : 'Run it now'} onclick={() => (pane.status === 'running' ? runBeside(pane, i) : runNow(pane, i))}>▶ now</button>
+        <button title={pane.status === 'running' ? 'Run it now in a new terminal' : 'Run it now'} onclick={() => runNow(pane, i)}>▶ now</button>
         <button title="Remove from the waiting list" onclick={() => unqueue(pane, i)}>✕</button>
       </li>
     {/each}

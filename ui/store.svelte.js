@@ -9,18 +9,16 @@ export const els = { prompt: null, desk: null, gitPop: null };
 export const handlers = { completions: null, history: null, stat: null, 'git-files': null, 'git-log': null, 'git-show': null, 'git-diff': null, 'git-key': null };
 
 let paneSeq = 0, tabSeq = 0;
-// `selected` is the focused terminal, or the last one focused while the prompt has focus; `recent` is the focus history.
-const makeTab = (cwd = '') => ({ id: 't' + (++tabSeq), cwd, tree: null, selected: null, recent: [], maximized: null, lastCreated: null, git: null });
+// `selected` is the focused terminal, or the last one focused while the prompt has focus; `recent` is the focus history;
+// `minimized` lists { id, tree }: terminals off the desk, oldest first, with the layout from just before each left.
+const makeTab = (cwd = '') => ({ id: 't' + (++tabSeq), cwd, tree: null, selected: null, recent: [], maximized: null, minimized: [], lastCreated: null, git: null });
 
 export const ui = $state({
   tabs: [makeTab()],
   active: 't1',
   panes: [],
-  mode: 'prompt',          // where keys go: 'prompt' | 'pane' (the selected terminal) | 'side' (the closed list)
+  mode: 'prompt',          // where keys go: 'prompt' | 'pane' (the selected terminal)
   layer: false,            // the Ctrl+; command layer is open
-  sideFrom: 'prompt',      // mode to return to when leaving the closed list
-  sidebar: false,
-  sideSel: null,
   help: false,
   home: '',
   connected: true,
@@ -48,7 +46,6 @@ export const selected = () => paneById(activeTab()?.selected);
 const bottomFull = (t) => t?.pane ?? (t?.dir === 'col' && t.children.at(-1).pane) ?? null;
 export const promptPane = (tab = activeTab()) => paneById(tab?.maximized ?? bottomFull(tab?.tree));
 const isPromptPane = (p) => !!p && promptPane(tabById(p.tab)) === p;
-export const closedPanes = () => ui.panes.filter((p) => p.closed).sort((a, b) => b.closedAt - a.closedAt);
 
 export const tilde = (d) => (ui.home && d && (d === ui.home || d.startsWith(ui.home + '/')) ? '~' + d.slice(ui.home.length) : d || '');
 export const tabTitle = (t) => (tilde(t.cwd) === '~' ? '~' : (t.cwd || '').split('/').filter(Boolean).pop() || '/');
@@ -176,21 +173,12 @@ export function unqueue(p, i) {
   p.queue.splice(i, 1);
   if (!p.queue.length) p.paused = false;
 }
-// Run waiting entry i now: the running command goes to the closed list (as Ctrl+Q would) and a new terminal
-// takes its place, with its runs, prompt history and the rest of the waiting list.
-export async function runNow(p, i) {
-  const cmd = p.queue.splice(i, 1)[0], tab = tabById(p.tab);
-  if (!cmd || !tab) return;
-  if (p.status !== 'running') { p.paused = false; return runInPane(p, cmd); }
-  const id = addPane(tab, cmd, p.cwd, { runs: [...p.runs], cmds: [...p.cmds, cmd], queue: p.queue.splice(0) });
-  tab.tree = L.swap(tab.tree, p.id, id);
-  if (tab.selected === p.id) tab.selected = id;
-  if (tab.maximized === p.id) tab.maximized = id;
-  tab.recent = tab.recent.map((x) => (x === p.id ? id : x));
-  Object.assign(p, { paused: false, closed: true, closedAt: Date.now() });
-  await tick();
-  start(id, p.cwd);
-  if (tab.id === ui.active) ui.mode === 'prompt' ? focusPrompt() : refocus();   // the old prompt went with the command
+// Run waiting entry i now: in its terminal, or in a new one while that is busy.
+export function runNow(p, i) {
+  if (p.status === 'running') return runBeside(p, i);
+  const cmd = p.queue.splice(i, 1)[0];
+  p.paused = false;
+  if (cmd) return runInPane(p, cmd);
 }
 // Waiting entry i runs now in a new terminal (docked by `place`, else below the last one); the list goes on.
 export function runBeside(p, i, place) {
@@ -233,10 +221,10 @@ const focusOwnPrompt = (p) => (isPromptPane(p) ? focusPrompt() : terms.get(p.id)
 // Flags a terminal (OSC 9/777, bell, finished) unless it is the one being looked at; looking at it clears the flag.
 export function notify(p, text) {
   const looking = ui.mode === 'pane' ? selected() === p : ui.mode === 'prompt' && p.tab === ui.active && isPromptPane(p);   // the main prompt is its prompt
-  if (document.hasFocus() && looking && !p.closed) return;
+  if (document.hasFocus() && looking) return;
   p.notify = text;
 }
-export const tabNotified = (t) => ui.panes.some((p) => p.tab === t.id && !p.closed && p.notify);
+export const tabNotified = (t) => ui.panes.some((p) => p.tab === t.id && p.notify);
 window.addEventListener('focus', () => { const p = ui.mode === 'pane' ? selected() : ui.mode === 'prompt' && promptPane(); if (p) p.notify = null; });
 
 // ---------------------------------------------------------------- focus
@@ -312,6 +300,7 @@ function insertInto(tab, id) {
 function detach(p) {
   const tab = tabById(p.tab);
   if (!tab || !L.leaves(tab.tree).includes(p.id)) return;
+  if (ui.runs === p.id) ui.runs = null;   // its history list would keep the arrow keys
   if (tab.selected === p.id) {
     const map = fullRects(tab);
     tab.selected = ['down', 'up', 'right', 'left'].map((d) => L.neighbor(map, p.id, d, tab.recent)).find(Boolean) ?? null;
@@ -380,9 +369,9 @@ export function submitMain(cmd) {
   else runCommand(cmd, 'prompt');
 }
 
-function addPane(tab, cmd, cwd, extra = {}) {
+function addPane(tab, cmd, cwd) {
   const id = 'p' + (++paneSeq);
-  ui.panes.push({ id, tab: tab.id, cmd, cmds: cmd ? [cmd] : [], runs: [], viewing: null, cwd, runCwd: cwd, status: 'running', closed: false, closedAt: 0, notify: null, started: Date.now(), gotOutput: false, code: null, ms: null, reason: null, queue: [], paused: false, waiting: false, wants: false, moved: false, ...extra });
+  ui.panes.push({ id, tab: tab.id, cmd, cmds: cmd ? [cmd] : [], runs: [], viewing: null, cwd, runCwd: cwd, status: 'running', notify: null, started: Date.now(), gotOutput: false, code: null, ms: null, reason: null, queue: [], paused: false, waiting: false, wants: false, moved: false });
   return id;
 }
 // Run the terminal's command again in a new terminal beside it, split along its longer side.
@@ -412,28 +401,38 @@ export function select(id) {
   if (tab.maximized) tab.maximized = id;
 }
 
-// A running terminal goes to the closed list; a finished one is removed for good.
-export function closePane(p = selected()) {
-  if (!p || p.closed) return;
-  if (p.status !== 'running') return destroy(p);
+// Takes a terminal off the desk into its tab's pills in the tab bar; its command and waiting list carry on.
+export function minimize(p = selected()) {
+  if (!p) return;
+  const tab = tabById(p.tab);
+  tab.minimized.push({ id: p.id, tree: tab.tree });
   detach(p);
-  p.closed = true;
-  p.closedAt = Date.now();
 }
-
-export async function reopen(p = closedPanes()[0]) {
-  if (!p) return;
-  p.closed = false;
+// Back where it was if the layout hasn't changed since, else docked like a new terminal.
+export function restore(m = activeTab()?.minimized.at(-1)) {
+  const p = paneById(m?.id), tab = tabById(p?.tab);
+  if (!tab) return;
+  const same = JSON.stringify(L.remove(m.tree, p.id)) === JSON.stringify(tab.tree);
+  tab.minimized = tab.minimized.filter((x) => x.id !== p.id);
   p.notify = null;
-  p.tab = ui.active;
-  insertInto(activeTab(), p.id);
-  refocus();
+  insertInto(tab, p.id);
+  if (same) tab.tree = m.tree;
+  focusPane(p.id);
 }
 
-export function destroy(p) {
+// Removes a terminal for good, asking first if its command is still running.
+export function closePane(p = selected()) {
   if (!p) return;
+  const el = document.activeElement;
+  if (p.status === 'running' && !confirm(`Still running: ${p.cmd}\nClose the terminal and kill it?`)) return el?.focus();
+  destroy(p);
+}
+
+function destroy(p) {
   if (p.status === 'running') send({ type: 'kill', id: p.id });
-  if (!p.closed) detach(p);
+  detach(p);
+  const tab = tabById(p.tab);
+  tab.minimized = tab.minimized.filter((m) => m.id !== p.id);
   terms.get(p.id)?.term.dispose();
   terms.delete(p.id);
   ui.panes.splice(ui.panes.indexOf(p), 1);
@@ -490,36 +489,6 @@ export function stepRun(d, p = selected()) {
   viewRun(p, i === p.runs.length ? null : i);
 }
 export function openRuns(p = selected()) { if (p?.runs.length) ui.runs = p.id; }
-
-// ------------------------------------------------------------- sidebar
-export function openSidebar() {
-  if (ui.mode !== 'side') ui.sideFrom = ui.mode;
-  ui.sidebar = true;
-  ui.sideSel = closedPanes()[0]?.id ?? null;
-  ui.mode = 'side';
-  els.desk?.focus({ preventScroll: true });
-}
-// Back to wherever the keyboard was before the list was opened; the list stays visible.
-export const leaveSidebar = () => (ui.sideFrom === 'pane' ? focusPane() : focusPrompt());
-export function closeSidebar() {
-  ui.sidebar = false;
-  if (ui.mode === 'side') leaveSidebar();
-}
-export function sideMove(d) {
-  const list = closedPanes();
-  if (!list.length) return;
-  const i = list.findIndex((p) => p.id === ui.sideSel);
-  ui.sideSel = list[Math.max(0, Math.min(list.length - 1, i + d))].id;
-}
-// Act on the highlighted closed terminal, then highlight the one that took its place.
-export async function sideAct(fn) {
-  const list = closedPanes(), i = list.findIndex((p) => p.id === ui.sideSel);
-  if (i < 0) return leaveSidebar();
-  await fn(list[i]);
-  const rest = closedPanes();
-  ui.sideSel = rest[Math.min(i, rest.length - 1)]?.id ?? null;
-  if (!ui.sideSel) leaveSidebar();
-}
 
 export function toggleMax() {
   const tab = activeTab();
@@ -601,9 +570,9 @@ export function shiftTab(d) { gotoTab((activeIndex() + d + ui.tabs.length) % ui.
 export function closeTab(id = ui.active) {
   const tab = tabById(id);
   if (!tab) return;
-  const n = L.leaves(tab.tree).filter((pid) => paneById(pid)?.status === 'running').length;
-  if (n && !confirm(`${n} command${n > 1 ? 's are' : ' is'} still running in this tab.\nClose it? They keep running in the closed list.`)) return refocus();
-  for (const pid of L.leaves(tab.tree)) closePane(paneById(pid));
+  const panes = ui.panes.filter((p) => p.tab === id), n = panes.filter((p) => p.status === 'running').length;
+  if (n && !confirm(`${n} command${n > 1 ? 's are' : ' is'} still running in this tab.\nClose it and kill ${n > 1 ? 'them' : 'it'}?`)) return refocus();
+  panes.forEach(destroy);
   if (ui.tabs.length === 1) newTab();
   const i = ui.tabs.indexOf(tab);
   ui.tabs.splice(i, 1);
@@ -611,12 +580,12 @@ export function closeTab(id = ui.active) {
   if (ui.active === id) { ui.active = ui.tabs[Math.max(0, i - 1)].id; refocus(); }
 }
 
-export const tabEmpty = () => !L.leaves(activeTab()?.tree).length;
+export const tabEmpty = () => !ui.panes.some((p) => p.tab === ui.active);   // minimized ones count
 export function closeTabOrWindow() { ui.tabs.length === 1 ? window.close() : closeTab(); }
 
 export function moveToTab(p, tabId) {
   const dest = tabById(tabId);
-  if (!p || !dest || p.tab === tabId || p.closed) return;
+  if (!p || !dest || p.tab === tabId) return;
   detach(p);
   p.tab = tabId;
   insertInto(dest, p.id);

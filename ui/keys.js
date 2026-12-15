@@ -67,14 +67,14 @@ function cutLine(k) {
 }
 
 // Keys are physical (e.code), so shortcuts work whatever the keyboard layout. Contexts: `any`, `prompt` (main
-// prompt focused), `pane` (a terminal focused), `layer` (the key after Ctrl+;), `side` (the closed list).
+// prompt focused), `pane` (a terminal focused), `layer` (the key after Ctrl+;).
 // `when` narrows an entry further. Entries without `run` are handled where they occur and listed for help only.
 // Only take Ctrl keys programs can't receive or barely use: everything else must reach the program.
 export const SHORTCUTS = [
   { ctx: 'any', label: 'Ctrl+`', keys: ['Ctrl+Backquote'], desc: 'Terminal → its prompt → main prompt; from the main prompt, the last terminal', run: S.toggleFocus },
   { ctx: 'any', label: 'Ctrl+Tab', keys: ['Ctrl+Tab'], desc: 'Focus the previously focused terminal', run: S.focusPrevious },
   { ctx: 'any', label: 'Ctrl+M', keys: ['Ctrl+KeyM'], desc: 'Maximize / restore', run: S.toggleMax },
-  { ctx: 'any', label: 'Ctrl+Q', keys: ['Ctrl+KeyQ'], desc: 'Close (a running one keeps running in the closed list; a finished one is removed)', run: () => S.closePane() },
+  { ctx: 'any', label: 'Ctrl+Q', keys: ['Ctrl+KeyQ'], desc: 'Minimize: the terminal becomes a pill in the tab bar, and its command keeps running', run: () => S.minimize() },
   { ctx: 'any', label: 'Ctrl+.', keys: ['Ctrl+Period'], desc: 'Run again', run: () => S.rerun() },
   { ctx: 'any', label: 'Ctrl+C', keys: ['Ctrl+KeyC'], when: () => S.hasSelection() && !inputSelection(), desc: 'With output selected: copy it (otherwise ^C goes to the program)', run: S.copySelection },
   { ctx: 'any', label: 'Shift+PgUp / PgDn', keys: ['Shift+PageUp', 'Shift+PageDown'], desc: 'Scroll the output a page', run: (k) => S.scroll(k === 'Shift+PageUp' ? -1 : 1) },
@@ -96,7 +96,7 @@ export const SHORTCUTS = [
   { ctx: 'prompt', label: '↑ ↓', desc: 'History' },
   { ctx: 'prompt', label: 'Shift+↑', keys: ['Shift+ArrowUp'], desc: 'Focus the bottom terminal while it runs, else the last terminal', run: () => (S.promptPane()?.status === 'running' ? S.focusPane(S.promptPane().id) : S.focusLast()) },
   { ctx: 'prompt', label: 'Shift+← →', keys: ['Shift+ArrowLeft', 'Shift+ArrowRight'], when: atEdge, desc: 'Select text; at the start / end of the text: focus the terminal beside the last one', run: (k) => S.focusDir(DIR[arrowOf(k)]) },
-  { ctx: 'prompt', label: 'Ctrl+D', keys: ['Ctrl+KeyD'], desc: 'Delete a character; with no text: close the last terminal (none, and nothing running below: close the tab, or the window if it is the last tab)', run: deleteOrClose },
+  { ctx: 'prompt', label: 'Ctrl+D', keys: ['Ctrl+KeyD'], desc: 'Delete a character; with no text: close the last terminal, asking first if it is running (no terminals, minimized included: close the tab, or the window if it is the last tab)', run: deleteOrClose },
   { ctx: 'prompt', label: 'Ctrl+K / U', keys: ['Ctrl+KeyK', 'Ctrl+KeyU'], desc: 'Cut the text after / before the cursor', run: cutLine },
   { ctx: 'prompt', label: '!!', desc: 'In a command: the last command run (sudo !!)' },
   { ctx: 'prompt', label: 'Esc', keys: ['Escape'], when: () => ui.comp || ui.hsearch, desc: 'Close completions or suggestions', run: closeLists },
@@ -112,21 +112,20 @@ export const SHORTCUTS = [
   { ctx: 'pane', label: 'Tab', desc: 'Terminal’s prompt: pick the selected history match, else complete' },
   { ctx: 'pane', label: '↑ ↓', desc: 'Terminal’s prompt: its own commands, then the rest of history' },
   { ctx: 'pane', label: 'Ctrl+K / U', keys: ['Ctrl+KeyK', 'Ctrl+KeyU'], when: () => !toProgram(), desc: 'Terminal’s prompt: cut the text after / before the cursor', run: cutLine },
-  { ctx: 'pane', label: 'Ctrl+D', keys: ['Ctrl+KeyD'], when: () => !toProgram(), desc: 'Terminal’s prompt: delete a character; with no text: close the terminal', run: deleteOrClose },
+  { ctx: 'pane', label: 'Ctrl+D', keys: ['Ctrl+KeyD'], when: () => !toProgram(), desc: 'Terminal’s prompt: delete a character; with no text: close the terminal, asking first if it is running', run: deleteOrClose },
 
   { ctx: 'layer', label: '←↑→↓', keys: arrows(''), hint: 'swap', stay: true, desc: 'Swap with the terminal in that direction (repeatable)', run: (k) => S.swapDir(DIR[k]) },
   { ctx: 'layer', label: 'Shift+←↑→↓', keys: arrows('Shift+'), hint: 'resize', stay: true, desc: 'Move a border of the terminal (repeatable)', run: (k) => S.nudge(SIDE[arrowOf(k)]) },
   { ctx: 'layer', label: 'r', keys: ['KeyR'], hint: 'rotate', stay: true, desc: 'Rotate the terminal and its closest neighbor a quarter turn counter-clockwise (twice: upside down; repeatable)', run: S.rotate },
   { ctx: 'layer', label: 'd', keys: ['KeyD'], hint: 'duplicate', desc: 'Duplicate: run the same command in a new terminal beside it', run: () => S.duplicate() },
   { ctx: 'layer', label: '=', keys: ['Equal'], hint: 'equalize', stay: true, desc: 'Equalize sizes', run: S.equalize },
-  { ctx: 'layer', label: 't / w', keys: ['KeyT', 'KeyW'], hint: 'tab new/close', desc: 'New tab (starts in this tab’s directory) / close tab (its running terminals go to the closed list)', run: (k) => (k === 'KeyT' ? S.newTab() : S.closeTab()) },
+  { ctx: 'layer', label: 't / w', keys: ['KeyT', 'KeyW'], hint: 'tab new/close', desc: 'New tab (starts in this tab’s directory) / close tab (asks first if commands are running, then kills them)', run: (k) => (k === 'KeyT' ? S.newTab() : S.closeTab()) },
   { ctx: 'layer', label: '1 … 9', keys: digits(''), hint: 'run shortcut', desc: 'Run shortcut N (listed in the layer; pin them in settings) in the focused terminal if it has finished, else from the prompt', run: (k) => runShortcut(digitOf(k) - 1) },
   { ctx: 'layer', label: '[ / ]', keys: ['BracketLeft', 'BracketRight'], hint: 'move to prev/next tab', desc: 'Move the terminal to the previous / next tab (new tab past the end)', run: (k) => S.moveBy(k === 'BracketLeft' ? -1 : 1) },
   { ctx: 'layer', label: 'c', keys: ['KeyC'], hint: 'resume list', desc: 'Resume the terminal’s waiting list, paused when a command failed or was stopped', run: () => S.resume() },
   { ctx: 'layer', label: 'q', keys: ['KeyQ'], hint: 'waiting list', desc: 'Select in the terminal’s waiting list with the keys', run: () => S.openQueue() },
   { ctx: 'layer', label: 'k', keys: ['KeyK'], hint: 'kill', desc: 'Kill the command', run: () => S.kill() },
-  { ctx: 'layer', label: 'u', keys: ['KeyU'], hint: 'reopen', desc: 'Reopen the last closed terminal', run: () => S.reopen() },
-  { ctx: 'layer', label: 'b', keys: ['KeyB'], hint: 'closed list', desc: 'Open the closed list and select its first entry', run: S.openSidebar },
+  { ctx: 'layer', label: 'u', keys: ['KeyU'], hint: 'restore', desc: 'Restore the last minimized terminal', run: () => S.restore() },
   { ctx: 'layer', label: 'o', keys: ['KeyO'], hint: 'open link', desc: 'Label the file links in the terminal; type a label to open it (Esc cancels)', run: () => showHints() },
   { ctx: 'layer', label: 'f', keys: ['KeyF'], hint: 'find', desc: 'Search the terminal’s output (works in a running terminal too)', run: () => S.openFind() },
   { ctx: 'layer', label: 'h', keys: ['KeyH'], hint: 'history', desc: 'Open the terminal’s history list', run: () => S.openRuns() },
@@ -152,14 +151,9 @@ export const SHORTCUTS = [
   { ctx: 'git', label: '← / Esc', desc: 'Close the last popup' },
 
   { ctx: 'queue', label: '↑ ↓', desc: 'Select a waiting command' },
-  { ctx: 'queue', label: 'Enter', desc: 'Run it now: the running command goes to the closed list (as Ctrl+Q)' },
+  { ctx: 'queue', label: 'Enter', desc: 'Run it now, in a new terminal if this one is busy' },
   { ctx: 'queue', label: 'Delete', desc: 'Remove it from the waiting list' },
   { ctx: 'queue', label: 'Esc', desc: 'Close the selection' },
-
-  { ctx: 'side', label: '↑ ↓', keys: ['ArrowUp', 'ArrowDown'], desc: 'Select a closed terminal', run: (k) => S.sideMove(k === 'ArrowUp' ? -1 : 1) },
-  { ctx: 'side', label: 'Enter', keys: ['Enter'], desc: 'Reopen it', run: () => S.sideAct(S.reopen) },
-  { ctx: 'side', label: 'k', keys: ['KeyK'], desc: 'Kill it and remove it from the list', run: () => S.sideAct(S.destroy) },
-  { ctx: 'side', label: 'Esc', keys: ['Escape'], desc: 'Close the list and go back to where you were', run: S.closeSidebar },
 ];
 
 export const keyName = (e) => (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + (e.metaKey ? 'Meta+' : '') + e.code;
@@ -199,5 +193,4 @@ export function onKeydown(e) {
   }
   const sc = find(ui.mode, k) || find('any', k);
   if (sc) { consume(e); sc.run(k); }
-  else if (ui.mode === 'side') consume(e);   // the closed list has no program to reach
 }

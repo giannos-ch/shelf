@@ -8,7 +8,7 @@
   import { linksAt, openLink } from './links.js';
   import Prompt from './Prompt.svelte';
   import Queue from './Queue.svelte';
-  import { ui, insertText, termSelection, startTextDrag, dropText, shownTerm, terms, termOptions, refit, activeTab, tabById, promptPane, select, focusPane, rerun, wantsChanged, viewRun, closePane, toggleMax, startDrag, tilde, fmtDur, fmtAgo, notify, scroll, openFind, closeFind, findDecorations } from './store.svelte.js';
+  import { ui, insertText, termSelection, startTextDrag, dropText, shownTerm, terms, termOptions, refit, activeTab, tabById, promptPane, select, focusPane, rerun, wantsChanged, viewRun, closePane, minimize, toggleMax, startDrag, tilde, fmtDur, fmtAgo, notify, scroll, openFind, closeFind, findDecorations } from './store.svelte.js';
 
   let { pane, rect, selected, maximized } = $props();
   let inputEl = $state();
@@ -229,8 +229,9 @@
       <button title="Scroll to top (Ctrl+; Home)" onclick={() => scroll('top', pane.id)}>⤒</button>
       <button title="Scroll to bottom (Ctrl+; End)" onclick={() => scroll('bottom', pane.id)}>⤓</button>
       <button title="Run again (Ctrl+.)" onclick={() => rerun(pane)}>↻</button>
+      <button title="Minimize (Ctrl+Q)" onclick={() => minimize(pane)}>–</button>
       <button title="{maximized ? 'Restore' : 'Maximize'} (Ctrl+M)" onclick={toggleMax}>{maximized ? '❐' : '▢'}</button>
-      <button class="close" title="Close (Ctrl+Q)" onclick={() => closePane(pane)}>✕</button>
+      <button class="close" title="Close (Ctrl+D in its empty prompt)" onclick={() => closePane(pane)}>✕</button>
     </span>
   </header>
   {#if menuOpen}
