@@ -219,9 +219,9 @@ export function wantsChanged(p) {
 const focusOwnPrompt = (p) => (isPromptPane(p) ? focusPrompt() : terms.get(p.id)?.input?.focus());
 
 // ------------------------------------------------------- notifications
-// Flags a terminal (OSC 9/777, bell, finished) unless it is the one being looked at; looking at it clears the flag.
+// Flags a terminal (OSC 9/777, bell, finished) unless it is the one being looked at; looking at it, or moving the pointer over it, clears the flag.
 export function notify(p, text) {
-  const looking = ui.mode === 'pane' ? selected() === p : ui.mode === 'prompt' && p.tab === ui.active && isPromptPane(p);   // the main prompt is its prompt
+  const looking = ui.peek?.id === p.id || (ui.mode === 'pane' ? selected() === p : ui.mode === 'prompt' && p.tab === ui.active && isPromptPane(p));   // the main prompt is its prompt
   if (document.hasFocus() && looking) return;
   p.notify = text;
 }
@@ -430,6 +430,7 @@ export const hidePeek = () => { keepPeek(); peekTimer = setTimeout(() => (ui.pee
 export function peek(id = activeTab()?.minimized.at(-1)?.id, keys = !!ui.peek?.keys) {
   keepPeek();
   const pill = document.querySelector(`[data-pill="${id}"]`);
+  if (pill) paneById(id).notify = null;
   if (pill && ui.peek?.id !== id) ui.peek = { id, keys, left: pill.getBoundingClientRect().left - els.desk.getBoundingClientRect().left };
   else if (pill) ui.peek.keys = keys;
 }

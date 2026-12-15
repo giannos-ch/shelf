@@ -211,6 +211,7 @@
   style:left="{rect?.x}px" style:top="{rect?.y}px" style:width="{rect?.w}px" style:height="{rect?.h}px"
   data-pane={pane.id}
   onmouseenter={() => peek && keepPeek()} onmouseleave={() => peek && hidePeek()}
+  onmousemovecapture={() => { if (pane.notify) pane.notify = null; }}
   onmousedowncapture={(e) => peek && stop(e)}
   onclickcapture={(e) => { if (peek) { stop(e); restore(tabById(pane.tab).minimized.find((m) => m.id === pane.id)); } }}
   onpointerdowncapture={(e) => peek ? stop(e) : (!focused || pane.status === 'running') && !e.target.closest('.find, .pane-prompt, .queue') && focusPane(pane.id)}
