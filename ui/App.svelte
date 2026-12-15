@@ -1,13 +1,14 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Pane from './Pane.svelte';
   import Prompt from './Prompt.svelte';
   import Settings from './Settings.svelte';
+  import GitPop from './GitPop.svelte';
   import { SHORTCUTS, onKeydown } from './keys.js';
   import { shortcuts } from './history.js';
   import { platform, send } from './conn.js';
   import {
-    ui, els, init, activeTab, tabById, closedPanes, layoutOf, tabTitle, tilde, focusPrompt,
+    ui, els, init, activeTab, promptPane, tabById, closedPanes, layoutOf, tabTitle, tilde, focusPrompt,
     newTab, closeTab, gotoTab, startTabDrag, reopen, destroy, tabNotified, startResize, openSidebar, closeSidebar, openSettings,
   } from './store.svelte.js';
 
@@ -15,11 +16,13 @@
   const tab = $derived(activeTab());
   const layout = $derived(layoutOf(tab));
   const closed = $derived(closedPanes());
-  const SECTIONS = [['any', 'Anywhere'], ['prompt', 'Prompt'], ['pane', 'Pane'], ['layer', 'Command layer (Ctrl+; then…)'], ['find', 'Search (Ctrl+F)'], ['runs', 'History list (Ctrl+; h)'], ['git', 'Git popup (Ctrl+; g)'], ['side', 'Closed list']];
+  const SECTIONS = [['any', 'Anywhere'], ['prompt', 'Prompt'], ['pane', 'Pane'], ['layer', 'Command layer (Ctrl+; then…)'], ['find', 'Search (Ctrl+F)'], ['runs', 'History list (Ctrl+; h)'], ['git', 'Git popup (Ctrl+; g)'], ['queue', 'Waiting list (Ctrl+; q)'], ['side', 'Closed list']];
   const px = (r) => `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
 
   onMount(() => { els.desk = desk; init(); focusPrompt(); });   // not $effect: init reads ui.tabs, so a new tab would re-run it (hello resets every tab)
   // Core polls git only for the tab on screen; re-sent on reconnect too.
+  // The main prompt moves with the full-width bottom terminal (or tab): keep the keys in it.
+  $effect(() => { promptPane(tab); if (untrack(() => ui.mode) === 'prompt') tick().then(focusPrompt); });
   $effect(() => { if (ui.connected) send({ type: 'tab-active', tab: ui.active }); });
   $effect(() => { document.title = `${tilde(tab?.cwd || '')} — Shelf`; });
   $effect(() => { if (ui.mode === 'side' && ui.sideSel) document.querySelector('.closed-item.sel')?.scrollIntoView({ block: 'nearest' }); });
@@ -95,8 +98,8 @@
     {#if !tab?.tree}
       <div id="empty">
         <div class="empty-title">Type a command below</div>
-        <div class="empty-sub">Each command gets its own terminal, docked below the last one.</div>
-        <div class="empty-sub"><kbd>Ctrl+↑</kbd> focuses a terminal · drag a header to dock it elsewhere · <kbd>F1</kbd> for every shortcut</div>
+        <div class="empty-sub">It runs in its own terminal, which keeps this prompt while it is full width at the bottom</div>
+        <div class="empty-sub"><kbd>Ctrl+Enter</kbd> runs in a new terminal · Enter while a command runs queues the next one · drag a header to dock it elsewhere · <kbd>F1</kbd> for every shortcut</div>
       </div>
     {/if}
   </main>
@@ -118,10 +121,11 @@
       </div>
     </div>
   {/if}
-  <Prompt />
+  {#if !promptPane(tab)}<Prompt />{/if}
   {#if !ui.connected}<div id="conn">Disconnected — retrying…</div>{/if}
 </footer>
 
+<GitPop bind:this={els.gitPop} />
 {#if ui.settings}<Settings />{/if}
 
 {#if ui.help}
@@ -144,6 +148,7 @@
           <div class="row"><kbd>middle click</kbd><span>Copy the selection to the pane's prompt (the main prompt while it runs)</span></div>
           <div class="row"><kbd>drag selection</kbd><span>Drop it into any prompt or terminal</span></div>
           <div class="row"><kbd>drag header</kbd><span>Dock next to a terminal, a window edge, or onto a tab</span></div>
+          <div class="row"><kbd>drag waiting command</kbd><span>Run it now in a new terminal, docked where dropped</span></div>
           <div class="row"><kbd>drag gap</kbd><span>Resize</span></div>
           <div class="row"><kbd>drag tab</kbd><span>Reorder tabs</span></div>
           <div class="row"><kbd>dbl-click header</kbd><span>Maximize / restore</span></div>

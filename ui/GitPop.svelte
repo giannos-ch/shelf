@@ -97,7 +97,7 @@
   };
 
   const shq = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
-  const run = (cmd) => { close(); runCommand(cmd, true, true); };
+  const run = (cmd) => { close(); runCommand(cmd, true); };
   function copyHash() {
     navigator.clipboard?.writeText(detail.sha).then(() => (copied = true), () => {});
   }

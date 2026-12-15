@@ -6,11 +6,9 @@
   import { tick, untrack } from 'svelte';
   import { send } from './conn.js';
   import { linksAt, openLink } from './links.js';
-  import { requestCompletion } from './complete.js';
-  import Completions from './Completions.svelte';
-  import HistorySearch from './HistorySearch.svelte';
-  import { suggest, hideSuggest, navKey, record, recall, expandBang } from './history.js';
-  import { ui, els, insertText, termSelection, startTextDrag, dropText, shownTerm, terms, termOptions, refit, activeTab, select, focusPane, rerun, runInPane, viewRun, closePane, toggleMax, startDrag, tilde, fmtDur, fmtAgo, notify, scroll, openFind, closeFind, findDecorations } from './store.svelte.js';
+  import Prompt from './Prompt.svelte';
+  import Queue from './Queue.svelte';
+  import { ui, insertText, termSelection, startTextDrag, dropText, shownTerm, terms, termOptions, refit, activeTab, tabById, promptPane, select, focusPane, rerun, viewRun, closePane, toggleMax, startDrag, tilde, fmtDur, fmtAgo, notify, scroll, openFind, closeFind, findDecorations } from './store.svelte.js';
 
   let { pane, rect, selected, maximized } = $props();
   let inputEl = $state();
@@ -172,7 +170,7 @@
       e.preventDefault();
       e.stopPropagation();
       window.addEventListener('mouseup', (ev) => { ev.preventDefault(); ev.stopPropagation(); }, { capture: true, once: true });
-      insertText(pane.status === 'running' ? els.prompt : inputEl, text);
+      insertText(inputEl, text);
     } else if (e.button === 0 && !e.shiftKey && !e.altKey) {
       const term = shownTerm(pane.id);
       if (term?.hasSelection() && overSelection(term, e)) startTextDrag(e, term, term.getSelection());
@@ -201,15 +199,15 @@
   class="pane"
   class:focused
   class:notify={pane.notify}
-  class:last={selected && !focused}
+  class:last={ui.mode === 'prompt' ? promptPane(tabById(pane.tab)) === pane : selected && !focused}
   class:dragging={ui.drag?.id === pane.id}
   hidden={!rect}
   style:left="{rect?.x}px" style:top="{rect?.y}px" style:width="{rect?.w}px" style:height="{rect?.h}px"
   data-pane={pane.id}
-  onpointerdowncapture={(e) => !focused && !e.target.closest('.find') && focusPane(pane.id)}
-  onmousedown={(e) => !e.target.closest('input') && e.preventDefault()}
-  ondragover={(e) => e.dataTransfer.types.includes('text/plain') && !e.target.closest('input') && e.preventDefault()}
-  ondrop={(e) => { if (e.target.closest('input')) return; e.preventDefault(); dropText(e.dataTransfer.getData('text/plain'), e.currentTarget); }}
+  onpointerdowncapture={(e) => (!focused || pane.status === 'running') && !e.target.closest('.find, .pane-prompt, .queue') && focusPane(pane.id)}
+  onmousedown={(e) => !e.target.closest('input, textarea') && e.preventDefault()}
+  ondragover={(e) => e.dataTransfer.types.includes('text/plain') && !e.target.closest('input, textarea') && e.preventDefault()}
+  ondrop={(e) => { if (e.target.closest('input, textarea')) return; e.preventDefault(); dropText(e.dataTransfer.getData('text/plain'), e.currentTarget); }}
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <header class="pane-head" onpointerdown={(e) => !e.target.closest('button') && startDrag(e, pane.id)} ondblclick={(e) => !e.target.closest('button') && toggleMax()}>
@@ -260,29 +258,8 @@
     {/if}
     <div class="term" class:hidden={pane.viewing != null} use:xterm></div>
     {#if viewed}<div class="term view" class:hidden={pane.viewing == null} use:history={shown}></div>{/if}
-    {#if shown.status !== 'running' && (shown === pane ? !pane.gotOutput : !shown.data)}<div class="noout">no output</div>{/if}
+    {#if shown.cmd && shown.status !== 'running' && (shown === pane ? !pane.gotOutput : !shown.data)}<div class="noout">no output</div>{/if}
   </div>
-  {#if pane.status !== 'running'}
-    <div class="pane-prompt">
-      {#if ui.comp && ui.comp.input === inputEl}<Completions />{/if}
-      {#if ui.hsearch && ui.hsearch.input === inputEl}<HistorySearch />{/if}
-      <span class="where"><bdi>{tilde(pane.cwd)} ❯</bdi></span>
-      <input
-        bind:this={inputEl} spellcheck="false" autocomplete="off" placeholder="run here…  (Esc: back to the main prompt)"
-        oninput={(e) => { ui.comp = null; suggest(e); }}
-        onblur={hideSuggest}
-        onfocus={() => { select(pane.id); ui.mode = 'pane'; }}
-        onkeydown={(e) => {
-          if (navKey(e)) return;
-          if (e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); const cmd = expandBang(e.target.value); record(cmd); runInPane(pane, cmd); e.target.value = ''; ui.hsearch = null; }
-          else if (e.key === 'Tab') { e.preventDefault(); requestCompletion(e.target, pane.tab, pane.cwd); }
-          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-            e.preventDefault();
-            const h = recall(e.target, e.key === 'ArrowUp' ? -1 : 1, pane.cmds);
-            if (h != null) { e.target.value = h; e.target.selectionStart = e.target.selectionEnd = h.length; }
-          }
-        }}
-      />
-    </div>
-  {/if}
+  <Queue {pane} />
+  <Prompt {pane} main={promptPane(tabById(pane.tab)) === pane} bind:input={inputEl} />
 </section>

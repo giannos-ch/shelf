@@ -4,9 +4,9 @@
 
 **Every command gets its own terminal. Put them on a shelf.**
 
-You type into a text box. Each command pops into its own real terminal pane,
-so your build, tests, dev server and `git log` stop shouting over each
-other. No `&`, no `tmux`, no "wait, which window was that in?". vim, htop
+You type into a text box under a terminal. `Enter` runs the command there;
+`Ctrl+Enter` pops it into its own real terminal pane, so your build, tests,
+dev server and `git log` stop shouting over each other. No `&`, no `tmux`, no "wait, which window was that in?". vim, htop
 and Claude Code feel right at home.
 
 ```bash
@@ -17,6 +17,9 @@ npm install && npm start
 
 - 🧱 **One pane per command.** Run three things, get three panes. Scroll,
   copy, maximize or kill one and the others don't notice.
+- ⏳ **Type ahead.** Every pane keeps its prompt, even while busy: `Enter`
+  queues the next command, and it runs when the current one finishes. 
+  Drag a waiting command out to run it right away.
 - ✍️ **The prompt is a real text box.** Mouse, multi-line, undo. History
   suggestions as you type: `gcm` finds `git commit -m …`. History and
   aliases are shared with zsh.

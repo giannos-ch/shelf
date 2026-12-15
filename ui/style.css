@@ -189,14 +189,28 @@ kbd {
   flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; padding: 2px 0;
 }
 .pane.focused .pane-prompt { background: rgba(91,141,239,.06); }
+/* A running pane's "run in a new pane" prompt: hidden until focused (Ctrl+`), then laid over the terminal's last row
+   so the program isn't resized. Opacity, not display, keeps it focusable. */
+.pane .pane-prompt.away { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; background: linear-gradient(rgba(91,141,239,.06), rgba(91,141,239,.06)), var(--pane); }
+.pane-prompt.away:not(:focus-within) { opacity: 0; pointer-events: none; }
+.queue { flex: none; margin: 0; padding: 2px 8px 2px 10px; list-style: none; border-top: 1px solid var(--line); font: 12px var(--mono); color: var(--muted); max-height: 30%; overflow-y: auto; }
+.queue li { display: flex; align-items: center; gap: 8px; }
+.queue .cmd { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.queue button { padding: 0 4px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.queue button:hover { color: var(--err); }
+.queue li:not(.paused) { cursor: grab; }
+.queue .paused { color: var(--err); }
+.queue li.kb { background: var(--hover); box-shadow: inset 2px 0 var(--accent); }
+.queue .paused button:hover { color: var(--accent); }
 .xterm .xterm-viewport { background: transparent !important; }
 .xterm-viewport::-webkit-scrollbar, .completions::-webkit-scrollbar, .hlist::-webkit-scrollbar, .gitpop ::-webkit-scrollbar, .gitpop::-webkit-scrollbar { width: 8px; }
 .xterm-viewport::-webkit-scrollbar-thumb, .completions::-webkit-scrollbar-thumb, .hlist::-webkit-scrollbar-thumb, .gitpop::-webkit-scrollbar-thumb, .gitpop ::-webkit-scrollbar-thumb { background: var(--thumb); border-radius: 4px; }
 .completions::-webkit-scrollbar-thumb:hover, .hlist::-webkit-scrollbar-thumb:hover, .gitpop::-webkit-scrollbar-thumb:hover { background: var(--thumb-hover); }
 
 /* ------------------------------------------------------------- bottom bar */
-#bar { flex: none; border-top: 1px solid var(--line); background: var(--chrome); position: relative; }
-#bar > .completions, #bar > .hsearch, #bar > #layer, .pane-prompt > .completions, .pane-prompt > .hsearch {
+#bar { flex: none; background: var(--chrome); position: relative; }
+#bar > #prompt { border-top: 1px solid var(--line); }
+#bar > #layer, .pane-prompt > .completions, .pane-prompt > .hsearch {
   position: absolute; left: 0; right: 0; bottom: 100%; z-index: 50;
   padding-bottom: 6px; border-top: 1px solid var(--line); background: var(--chrome);
 }

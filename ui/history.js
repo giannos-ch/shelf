@@ -1,4 +1,4 @@
-import { ui } from './store.svelte.js';
+import { ui, handlers } from './store.svelte.js';
 import { send } from './conn.js';
 
 export const history = { items: [] };   // oldest first; shared by every prompt
@@ -8,6 +8,10 @@ export function setHistory(items) {
   history.items = items;
   if (nav && nav.idx > items.length) nav.idx = items.length;
 }
+// Set here, not in a component: the reply to init()'s request can come before any prompt mounts.
+handlers.history = ({ items }) => setHistory(items);
+// Other windows add to the history file too.
+window.addEventListener('focus', () => send({ type: 'history' }));
 
 // Every prompt records what it runs, so ↑ in any prompt reaches commands run from the others.
 export function record(cmd) {

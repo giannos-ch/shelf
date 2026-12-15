@@ -5,7 +5,7 @@ import { THEMES } from './themes.js';
 
 // xterm instances live outside $state so they are never proxied.
 export const terms = new Map();   // pane id -> { term, fit, lastSize }
-export const els = { prompt: null, desk: null };
+export const els = { prompt: null, desk: null, gitPop: null };
 export const handlers = { completions: null, history: null, stat: null, 'git-files': null, 'git-log': null, 'git-show': null, 'git-diff': null, 'git-key': null };
 
 let paneSeq = 0, tabSeq = 0;
@@ -31,6 +31,7 @@ export const ui = $state({
   hints: null,             // { pane, typed, items } while Ctrl+; o labels links
   find: null,              // { id, step } of the terminal whose search bar is open (a new object on each Ctrl+F)
   runs: null,              // id of the terminal whose history list is open
+  queue: null,             // { id, i } while Ctrl+; q selects in a terminal's waiting list (takes the keys)
   gitpop: false,           // the git popup is open from Ctrl+; g and takes the keys
   settings: false,         // the settings panel is open
   prefs: { editor: '', theme: 'dark', fontSize: 13, fontFamily: '', cursorStyle: 'block', shortcuts: [] },   // core.js's SETTINGS, saved in prefsFile
@@ -43,6 +44,10 @@ export const tabById = (id) => ui.tabs.find((t) => t.id === id);
 export const paneById = (id) => ui.panes.find((p) => p.id === id);
 export const activeTab = () => tabById(ui.active);
 export const selected = () => paneById(activeTab()?.selected);
+// The pane wearing the main prompt: the full-width bottom one (or the maximized one); none: the prompt stands alone.
+const bottomFull = (t) => t?.pane ?? (t?.dir === 'col' && t.children.at(-1).pane) ?? null;
+export const promptPane = (tab = activeTab()) => paneById(tab?.maximized ?? bottomFull(tab?.tree));
+const isPromptPane = (p) => !!p && promptPane(tabById(p.tab)) === p;
 export const closedPanes = () => ui.panes.filter((p) => p.closed).sort((a, b) => b.closedAt - a.closedAt);
 
 export const tilde = (d) => (ui.home && d && (d === ui.home || d.startsWith(ui.home + '/')) ? '~' + d.slice(ui.home.length) : d || '');
@@ -137,8 +142,8 @@ function onMessage(m) {
     case 'stat': handlers.stat?.(m); break;
     case 'git-files': case 'git-log': case 'git-show': case 'git-diff': handlers[m.type]?.(m); break;
     case 'settings': ui.prefs = m.settings; ui.prefsFile = m.file; applyPrefs(); break;
-    case 'open-pane': if (m.tab === ui.active) runCommand(m.cmd, true, true); break;
-    case 'cd': if (!m.ok) runCommand(m.cmd, false, true); break;
+    case 'open-pane': if (m.tab === ui.active) runCommand(m.cmd, true); break;
+    case 'cd': if (!m.ok && m.tab === ui.active) runCommand(m.cmd, 'prompt'); break;
   }
 }
 
@@ -154,30 +159,85 @@ function finish(p, code, ms, reason = null, typed = '') {
     t.term.options.cursorBlink = false;
     t.term.write('\x1b[?25l');
   }
-  // Keys the command never read move into the terminal's own prompt.
-  if (typed) tick().then(() => { const i = t?.input; if (i) { i.value = typed; i.selectionStart = i.selectionEnd = typed.length; } });
+  // Keys the command never read move into the terminal's own prompt, unless something is typed there already.
+  if (typed) tick().then(() => { const i = t?.input; if (i && !i.value) { i.value = typed; i.selectionStart = i.selectionEnd = typed.length; } });
   // Focus follows the terminal into its own prompt.
   if (selected() === p) refocus();
+  // Then the next command from its waiting list; a failure (or Ctrl+C) pauses it until resumed.
+  if (!p.queue.length || reason === 'disconnected') return;
+  if (code !== 0) p.paused = true;
+  if (!p.paused) tick().then(() => runInPane(p, p.queue.shift()));
 }
+
+// The waiting list: `unqueue` removes entry i, `resume` restarts a paused list.
+export function unqueue(p, i) {
+  p.queue.splice(i, 1);
+  if (!p.queue.length) p.paused = false;
+}
+// Run waiting entry i now: the running command goes to the closed list (as Ctrl+Q would) and a new terminal
+// takes its place, with its runs, prompt history and the rest of the waiting list.
+export async function runNow(p, i) {
+  const cmd = p.queue.splice(i, 1)[0], tab = tabById(p.tab);
+  if (!cmd || !tab) return;
+  if (p.status !== 'running') { p.paused = false; return runInPane(p, cmd); }
+  const id = addPane(tab, cmd, p.cwd, { runs: [...p.runs], cmds: [...p.cmds, cmd], queue: p.queue.splice(0) });
+  tab.tree = L.swap(tab.tree, p.id, id);
+  if (tab.selected === p.id) tab.selected = id;
+  if (tab.maximized === p.id) tab.maximized = id;
+  tab.recent = tab.recent.map((x) => (x === p.id ? id : x));
+  Object.assign(p, { paused: false, closed: true, closedAt: Date.now() });
+  await tick();
+  start(id, p.cwd);
+  if (tab.id === ui.active) ui.mode === 'prompt' ? focusPrompt() : refocus();   // the old prompt went with the command
+}
+// Waiting entry i runs now in a new terminal (docked by `place`, else below the last one); the list goes on.
+export function runBeside(p, i, place) {
+  const cmd = p.queue[i];
+  if (cmd == null) return;
+  unqueue(p, i);
+  return runCommand(cmd, 'prompt', p.cwd, place);
+}
+// Ctrl+; q: select in the waiting list with the keys (↑↓, Enter runs now, Delete removes, Esc closes).
+export function openQueue(p = selected() ?? promptPane()) { if (p?.queue.length) ui.queue = { id: p.id, i: 0 }; }
+export function queueKey(k) {
+  const p = paneById(ui.queue.id), n = p?.queue.length ?? 0, i = Math.min(ui.queue.i, n - 1);
+  if (k === 'ArrowUp' || k === 'ArrowDown') ui.queue.i = Math.max(0, Math.min(n - 1, i + (k === 'ArrowUp' ? -1 : 1)));
+  else if (k === 'Enter') { ui.queue = null; runNow(p, i); }
+  else if (k === 'Delete') { unqueue(p, i); ui.queue.i = Math.min(i, n - 2); }
+  else if (k === 'Escape') ui.queue = null;
+  if (!paneById(ui.queue?.id)?.queue.length) ui.queue = null;
+}
+export function resume(p = selected() ?? promptPane()) {
+  if (!p?.paused) return;
+  p.paused = false;
+  if (p.status !== 'running' && p.queue.length) runInPane(p, p.queue.shift());
+}
+
+const focusOwnPrompt = (p) => (isPromptPane(p) ? focusPrompt() : terms.get(p.id)?.input?.focus());
 
 // ------------------------------------------------------- notifications
 // Flags a terminal (OSC 9/777, bell, finished) unless it is the one being looked at; looking at it clears the flag.
 export function notify(p, text) {
-  if (document.hasFocus() && ui.mode === 'pane' && selected() === p && !p.closed) return;
+  const looking = ui.mode === 'pane' ? selected() === p : ui.mode === 'prompt' && p.tab === ui.active && isPromptPane(p);   // the main prompt is its prompt
+  if (document.hasFocus() && looking && !p.closed) return;
   p.notify = text;
 }
 export const tabNotified = (t) => ui.panes.some((p) => p.tab === t.id && !p.closed && p.notify);
-window.addEventListener('focus', () => { const p = selected(); if (p && ui.mode === 'pane') p.notify = null; });
+window.addEventListener('focus', () => { const p = ui.mode === 'pane' ? selected() : ui.mode === 'prompt' && promptPane(); if (p) p.notify = null; });
 
 // ---------------------------------------------------------------- focus
+// The main prompt: the prompt pane's own prompt, else the one standing alone below the desk.
+export const promptEl = () => terms.get(promptPane()?.id)?.input ?? els.prompt;
 export function focusPrompt() {
   ui.mode = 'prompt';
-  els.prompt?.focus();
+  promptEl()?.focus();
 }
 
-// Focuses a terminal of the active tab (the selected one by default): a running one's xterm, a finished one's prompt.
+// Focuses a terminal of the active tab (the selected one by default): a running one's xterm, a finished one's prompt
+// (the prompt pane's prompt is the main prompt).
 export async function focusPane(id = activeTab()?.selected) {
   if (!id || !paneById(id)) return focusPrompt();
+  if (isPromptPane(paneById(id)) && paneById(id).status !== 'running') return focusPrompt();
   select(id);
   ui.mode = 'pane';
   await tick();
@@ -194,12 +254,28 @@ function bottomPane() {
   rs.sort(([, a], [, b]) => b.y + b.h - (a.y + a.h) || a.x - b.x);
   return rs[0]?.[0];
 }
-export const focusLast = () => focusPane(activeTab()?.selected || bottomPane());
-export const toggleFocus = () => (ui.mode === 'prompt' ? focusLast() : focusPrompt());
+// A finished prompt pane's prompt is the main prompt itself, so go to the terminal above it instead.
+export function focusLast() {
+  const tab = activeTab(), id = tab?.selected || bottomPane(), p = paneById(id);
+  focusPane(isPromptPane(p) && p.status !== 'running' ? L.neighbor(fullRects(tab), id, 'up', tab.recent) : id);
+}
+// Main prompt → last terminal; a running terminal → its own prompt; a pane's prompt → main prompt.
+export function toggleFocus() {
+  if (ui.mode === 'prompt') return focusLast();
+  const p = selected();
+  if (ui.mode === 'pane' && p?.status === 'running' && document.activeElement === shownTerm(p.id)?.textarea) return focusOwnPrompt(p);
+  focusPrompt();
+}
 
 export function focusDir(dir) {
-  const tab = activeTab();
+  const tab = activeTab(), p = selected(), t = p && terms.get(p.id);
   const next = tab?.selected && L.neighbor(fullRects(tab), tab.selected, dir, tab.recent);
+  // A running terminal's own prompt sits below it; ↓ goes there only when no terminal is below.
+  if (ui.mode === 'pane' && p?.status === 'running' && t?.input) {
+    const inInput = document.activeElement === t.input;
+    if (dir === 'down' && !inInput && !next) return t.input.focus();
+    if (dir === 'up' && inInput) return focusPane(p.id);
+  }
   if (next) focusPane(next);
   else if (dir === 'down') focusPrompt();
 }
@@ -237,7 +313,7 @@ function start(id, cwd) {
   const p = paneById(id), t = terms.get(id);
   if (!p || !t) return;
   try { t.fit.fit(); } catch {}
-  Object.assign(p, { status: 'running', started: Date.now(), gotOutput: false, code: null, ms: null, reason: null, viewing: null });
+  Object.assign(p, { status: 'running', started: Date.now(), gotOutput: false, code: null, ms: null, reason: null, viewing: null, moved: false });
   t.buf = '';
   if (ui.runs === id) ui.runs = null;
   ui.now = Date.now();
@@ -247,28 +323,53 @@ function start(id, cwd) {
   const { cols, rows } = t.term;
   t.lastSize = { cols, rows };
   send({ type: 'run', id, tab: p.tab, cmd: p.cmd, cols, rows, cwd });
-  if (selected() === p) refocus();
+  // Started from its own prompt (Enter there), the keys stay in the prompt.
+  if (selected() === p && document.activeElement !== t.input) refocus();
 }
 
 const CD = /^cd(?:\s+([^\s'"`$\\;&|<>(){}*?[\]!#]+))?$/;
 
-export async function runCommand(cmd, focus = false, inPane = false) {
-  const cd = !inPane && cmd.match(CD);
-  if (cd) return send({ type: 'cd', tab: ui.active, path: cd[1] ?? '', cmd });
+// Runs a command in a new terminal (Ctrl+Enter in a prompt, terminal editors): docked by `place(id)`, else full width
+// at the bottom, so it wears the main prompt. focus: true focuses it, 'prompt' focuses its prompt.
+export async function runCommand(cmd, focus = false, cwd = activeTab()?.cwd, place) {
   const tab = activeTab();
-  const id = addPane(tab, cmd, tab.cwd);
-  insertInto(tab, id);
+  const id = addPane(tab, cmd, cwd);
+  if (place) place(id);
+  else {
+    tab.tree = L.insert(tab.tree, null, id, 'bottom');
+    tab.lastCreated = id;
+    setSelected(tab, id);
+    tab.maximized = null;
+  }
+  if (focus === 'prompt') { select(id); ui.mode = isPromptPane(paneById(id)) ? 'prompt' : 'pane'; }
   await tick();
-  start(id);
-  if (focus) focusPane(id);
+  if (focus === 'prompt') terms.get(id)?.input?.focus();   // before start, so it keeps the keys
+  start(id, cwd);
+  if (focus === true) focusPane(id);
 }
 
-function addPane(tab, cmd, cwd) {
+// Enter in a prompt: run in that terminal, or wait for its command to finish.
+export function submit(p, cmd) {
+  if (!p || !cmd.trim()) return;
+  // Focus left this prompt (within the app) since the command started: a new command, so a new terminal (as Ctrl+Enter).
+  if (p.status === 'running' && p.moved) return runCommand(cmd.trim(), 'prompt', p.cwd);
+  if (p.status === 'running') p.queue.push(cmd.trim());
+  else runInPane(p, cmd);
+}
+// Enter in the main prompt: in the prompt pane; with none, in a new one, where a bare `cd` only changes the tab's
+// directory (core answers `cd`; a failing one runs for real).
+export function submitMain(cmd) {
+  const p = promptPane(), cd = !p && cmd.match(CD);
+  if (p) submit(p, cmd);
+  else if (cd) send({ type: 'cd', tab: ui.active, path: cd[1] ?? '', cmd });
+  else runCommand(cmd, 'prompt');
+}
+
+function addPane(tab, cmd, cwd, extra = {}) {
   const id = 'p' + (++paneSeq);
-  ui.panes.push({ id, tab: tab.id, cmd, cmds: [cmd], runs: [], viewing: null, cwd, runCwd: cwd, status: 'running', closed: false, closedAt: 0, notify: null, started: Date.now(), gotOutput: false, code: null, ms: null, reason: null });
+  ui.panes.push({ id, tab: tab.id, cmd, cmds: cmd ? [cmd] : [], runs: [], viewing: null, cwd, runCwd: cwd, status: 'running', closed: false, closedAt: 0, notify: null, started: Date.now(), gotOutput: false, code: null, ms: null, reason: null, queue: [], paused: false, moved: false, ...extra });
   return id;
 }
-
 // Run the terminal's command again in a new terminal beside it, split along its longer side.
 export async function duplicate(p = selected(), cmd = p?.cmd, cwd = p?.runCwd) {
   const tab = activeTab();
@@ -521,27 +622,34 @@ function dock(p, target, side) {
   setSelected(tab, p.id);
 }
 
-export function startDrag(e, id) {
+// Drags a terminal by its header, or, with `qi`, entry qi of its waiting list, which then runs in a new terminal
+// where it is dropped.
+export function startDrag(e, id, qi) {
   if (e.button !== 0 || activeTab().maximized) return;
   e.preventDefault();
-  const sx = e.clientX, sy = e.clientY;
+  const sx = e.clientX, sy = e.clientY, cmd = qi == null ? null : paneById(id)?.queue[qi];
   let on = false;
   const move = (ev) => {
     if (!on && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 5) return;
     on = true;
-    const base = { id, x: ev.clientX, y: ev.clientY, label: paneById(id)?.cmd };
-    const tabEl = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-tab]');
+    const base = { id, x: ev.clientX, y: ev.clientY, label: cmd ?? paneById(id)?.cmd };
+    const tabEl = cmd == null && document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-tab]');
     if (tabEl) { ui.drag = { ...base, tab: tabEl.dataset.tab }; return; }
     const d = els.desk.getBoundingClientRect();
-    ui.drag = { ...base, drop: L.dropTarget(fullRects(activeTab()), box(), ev.clientX - d.left, ev.clientY - d.top, id) };
+    ui.drag = { ...base, drop: L.dropTarget(fullRects(activeTab()), box(), ev.clientX - d.left, ev.clientY - d.top, cmd == null ? id : null) };
   };
   const up = () => {
     window.removeEventListener('pointermove', move);
-    const dr = ui.drag;
+    const dr = ui.drag, p = paneById(id);
     ui.drag = null;
-    if (!dr) return;
-    if (dr.tab) moveToTab(paneById(id), dr.tab);
-    else if (dr.drop) dock(paneById(id), dr.drop.target, dr.drop.side);
+    if (!dr || !p) return;
+    if (cmd != null) {
+      const i = p.queue.indexOf(cmd);   // finish may have moved it along meanwhile
+      if (i < 0 || !dr.drop) return;
+      return runBeside(p, i, (nid) => dock(paneById(nid), dr.drop.target, dr.drop.side));
+    }
+    if (dr.tab) moveToTab(p, dr.tab);
+    else if (dr.drop) dock(p, dr.drop.target, dr.drop.side);
   };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up, { once: true });
@@ -564,10 +672,10 @@ export function termSelection(id) {
 // Text dropped on a prompt is typed into it; on a running terminal it is pasted to the program.
 export function dropText(text, target) {
   if (!text || !target) return;
-  if (target.closest('#prompt')) return insertText(els.prompt, text);
+  if (target.closest('#prompt')) return insertText(target.closest('#prompt').querySelector('textarea'), text);
   const id = target.closest('[data-pane]')?.dataset.pane, p = paneById(id), t = terms.get(id);
   if (!p || !t) return;
-  if (p.status !== 'running') return insertText(t.input, text);
+  if (p.status !== 'running' || target.closest('.pane-prompt')) return insertText(t.input, text);
   focusPane(id);
   t.term.paste(text);
 }
