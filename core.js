@@ -274,7 +274,7 @@ class Session extends EventEmitter {
     // refresh when they become active (`tab-active`).
     // ponytail: fixed 3s poll; watch .git + the work tree instead if it costs too much in huge repos.
     this.sent = new Map();
-    this.prs = new Map();   // tab → { key: cwd + branch, pr: { number, url } | null }
+    this.prs = new Map();   // tab → { key: cwd + branch, commit, at: time of the lookup, pr: { number, url } | null }
     this.active = null;
     this.poll = setInterval(() => { if (this.active) this.emitState(this.active, true); }, 3000);
   }
@@ -293,27 +293,29 @@ class Session extends EventEmitter {
   async emitState(tab, onlyIfChanged) {
     const { cwd } = tab == null ? this.state : this.stateFor(tab);
     const git = await gitStatus(cwd);
-    if (git && tab != null) git.pr = this.prFor(String(tab), cwd, git.branch);
+    if (git && tab != null) git.pr = this.prFor(String(tab), cwd, git);
     const key = cwd + JSON.stringify(git);
     if (onlyIfChanged && this.sent.get(String(tab)) === key) return;
     this.sent.set(String(tab), key);
     this.emit('message', { type: 'state', tab, cwd, git, home: os.homedir(), backend: ptyBackend });
   }
 
-  // The branch's PR from gh, looked up again only when the tab's branch or directory changes; re-emits state when found.
-  prFor(tab, cwd, branch) {
-    const key = cwd + '\0' + branch, c = this.prs.get(tab);
-    if (c?.key === key) return c.pr;
-    const entry = { key, pr: null };
+  // The branch's PR from gh, looked up when the tab's branch or directory changes, and again once the last commit
+  // differs from the one at the last lookup and that was over 10 minutes ago; re-emits state with the answer.
+  prFor(tab, cwd, { branch, commit }) {
+    const key = cwd + '\0' + branch, c = this.prs.get(tab), same = c?.key === key;
+    if (same && (c.commit === commit || Date.now() - c.at < 10 * 60000)) return c.pr;
+    const entry = { key, commit, at: Date.now(), pr: same ? c.pr : null };
     this.prs.set(tab, entry);
     const env = this.stateFor(tab).env;
-    if (!branch || branch === '(detached)' || !which('gh', env)) return null;
-    execFile('gh', ['pr', 'view', '--json', 'number,url'], { cwd, env, timeout: 10000 }, (err, out) => {
-      if (err || this.prs.get(tab) !== entry) return;
-      try { const { number, url } = JSON.parse(out); if (number && /^https:\/\//.test(url)) entry.pr = { number, url }; } catch {}
-      if (entry.pr) this.emitState(tab, true);
+    if (!branch || branch === '(detached)' || !which('gh', env)) return entry.pr;
+    execFile('gh', ['pr', 'view', '--json', 'number,url'], { cwd, env, timeout: 10000 }, (err, out, stderr) => {
+      if (this.prs.get(tab) !== entry) return;
+      if (err) { if (/no pull requests found/.test(stderr)) entry.pr = null; }   // any other failure (offline) keeps the known PR
+      else try { const { number, url } = JSON.parse(out); if (number && /^https:\/\//.test(url)) entry.pr = { number, url }; } catch {}
+      this.emitState(tab, true);
     });
-    return null;
+    return entry.pr;
   }
 
   openPr(msg) {
@@ -545,13 +547,14 @@ const gitOut = (dir, args, differs) => new Promise((res) =>
   execFile('git', ['-C', dir, ...args], { timeout: 2000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, (err, out) => res(err && !(differs && err.code === 1) ? null : out)));
 const STATUS = ['status', '--porcelain=v2', '--branch'];
 const changed = (out) => out.split('\n').filter((l) => l && !l.startsWith('#'));
-// { branch, ahead, behind, dirty } for the repo `dir` is in, or null outside one. Polled, so one git call.
+// { branch, commit, ahead, behind, dirty } for the repo `dir` is in, or null outside one. Polled, so one git call.
 const gitStatus = async (dir) => {
   const out = await gitOut(dir, STATUS);
   if (out == null) return null;
   const head = out.match(/^# branch\.head (.*)$/m)?.[1];
   const ab = out.match(/^# branch\.ab \+(\d+) -(\d+)$/m);
-  return { branch: head, ahead: +(ab?.[1] || 0), behind: +(ab?.[2] || 0), dirty: changed(out).length > 0 };
+  const commit = out.match(/^# branch\.oid (.*)$/m)?.[1];
+  return { branch: head, commit, ahead: +(ab?.[1] || 0), behind: +(ab?.[2] || 0), dirty: changed(out).length > 0 };
 };
 // { root, files, more } for the git popup, fetched only while it's open: { xy, path, add?, del? } per changed
 // entry, path relative to root; xy is `git status --short`'s two letters ("??" untracked).
