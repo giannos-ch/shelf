@@ -317,7 +317,7 @@ function start(id, cwd) {
   const p = paneById(id), t = terms.get(id);
   if (!p || !t) return;
   try { t.fit.fit(); } catch {}
-  Object.assign(p, { status: 'running', started: Date.now(), gotOutput: false, code: null, ms: null, reason: null, viewing: null, waiting: false, wants: false, moved: false });
+  Object.assign(p, { status: 'running', started: Date.now(), gotOutput: false, code: null, ms: null, reason: null, viewing: null, waiting: false, wants: false, moved: document.activeElement !== t.input });
   t.buf = '';
   if (ui.runs === id) ui.runs = null;
   ui.now = Date.now();
@@ -385,6 +385,7 @@ export async function duplicate(p = selected(), cmd = p?.cmd, cwd = p?.runCwd) {
   setSelected(tab, id);
   tab.maximized = null;
   await tick();
+  if (ui.mode === 'prompt') focusPrompt();   // before start, so it keeps the keys
   start(id, cwd);
   refocus();
 }
