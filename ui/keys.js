@@ -76,7 +76,7 @@ export const SHORTCUTS = [
   { ctx: 'any', label: 'Ctrl+M', keys: ['Ctrl+KeyM'], desc: 'Maximize / restore', run: S.toggleMax },
   { ctx: 'any', label: 'Ctrl+Q', keys: ['Ctrl+KeyQ'], desc: 'Minimize: the terminal becomes a pill in the tab bar, and its command keeps running', run: () => S.minimize() },
   { ctx: 'any', label: 'Ctrl+.', keys: ['Ctrl+Period'], desc: 'Run again', run: () => S.rerun() },
-  { ctx: 'any', label: 'Ctrl+C', keys: ['Ctrl+KeyC'], when: () => S.hasSelection() && !inputSelection(), desc: 'With output selected: copy it (otherwise ^C goes to the program)', run: S.copySelection },
+  { ctx: 'any', label: 'Ctrl+C', keys: ['Ctrl+KeyC'], when: () => S.hasSelection() && !inputSelection(), desc: 'With output selected: copy it (otherwise ^C goes to the program)', run: () => S.copySelection() },
   { ctx: 'any', label: 'Shift+PgUp / PgDn', keys: ['Shift+PageUp', 'Shift+PageDown'], desc: 'Scroll the output a page', run: (k) => S.scroll(k === 'Shift+PageUp' ? -1 : 1) },
   { ctx: 'any', label: 'Ctrl+PgUp / PgDn, Ctrl+[ / ]', keys: ['Ctrl+PageUp', 'Ctrl+PageDown', 'Ctrl+BracketLeft', 'Ctrl+BracketRight'], desc: 'Previous / next tab', run: (k) => S.shiftTab(['Ctrl+PageUp', 'Ctrl+BracketLeft'].includes(k) ? -1 : 1) },
   { ctx: 'any', label: 'Ctrl+1 … 9', keys: digits('Ctrl+'), desc: 'Go to tab', run: (k) => S.gotoTab(digitOf(k) - 1) },
@@ -132,7 +132,7 @@ export const SHORTCUTS = [
   { ctx: 'layer', label: 'h', keys: ['KeyH'], hint: 'history', desc: 'Open the terminal’s history list', run: () => S.openRuns() },
   { ctx: 'layer', label: 'g', keys: ['KeyG'], hint: 'git', desc: 'Open the git popup', run: () => (ui.gitpop = true) },
   { ctx: 'layer', label: 'Home / End', keys: ['Home', 'End'], hint: 'top/bottom', desc: 'Scroll the output to the top / bottom', run: (k) => S.scroll(k === 'Home' ? 'top' : 'bottom') },
-  { ctx: 'layer', label: 'a', keys: ['KeyA'], hint: 'select all', desc: 'Select all output (then Ctrl+C copies)', run: S.selectAll },
+  { ctx: 'layer', label: 'a', keys: ['KeyA'], hint: 'select all', desc: 'Select all output (then Ctrl+C copies)', run: () => S.selectAll() },
   ...(platform ? [{ ctx: 'layer', label: 'n', keys: ['KeyN'], hint: 'new window', desc: 'New window', run: S.newWindow }] : []),
   { ctx: 'layer', label: ',', keys: ['Comma'], hint: 'settings', desc: 'Settings: editor, theme, font, cursor, shortcuts', run: S.openSettings },
   { ctx: 'layer', label: '?', keys: ['Shift+Slash'], hint: 'help', desc: 'This help', run: () => (ui.help = true) },
@@ -179,6 +179,10 @@ export function onKeydown(e) {
   if (ui.settings) {   // the panel's inputs get every key; Esc closes it
     if (k === 'Escape') { consume(e); S.closeSettings(); }
     return;
+  }
+  if (ui.menu) {   // any key closes the menu; Esc does only that
+    ui.menu = null;
+    if (k === 'Escape') { consume(e); return; }
   }
   if (ui.hints) { consume(e); hintKey(e); return; }
   if (ui.gitpop) { consume(e); S.handlers['git-key']?.(k); return; }

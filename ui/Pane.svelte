@@ -169,6 +169,7 @@
   // Middle click copies the selection to this pane's prompt (the main one while it runs); pressing on it drags it.
   // While there is one, hover isn't reported to the program: xterm clears the selection on any report.
   function bodyMousedown(e) {
+    if (e.button === 2 && !e.target.closest('.find')) return stop(e);   // opens the menu, not for the program
     if (e.button === 1) {
       const text = termSelection(pane.id);
       if (!text) return;
@@ -180,6 +181,11 @@
       const term = shownTerm(pane.id);
       if (term?.hasSelection() && overSelection(term, e)) startTextDrag(e, term, term.getSelection());
     }
+  }
+
+  function openMenu(e) {
+    stop(e);   // xterm would fill its hidden textarea for the browser's own menu
+    if (!peek) ui.menu = { id: pane.id, x: e.clientX, y: e.clientY, input: e.target.closest('input, textarea:not(.xterm-helper-textarea)') };
   }
 
   function history(node, run) {
@@ -212,6 +218,7 @@
   data-pane={pane.id}
   onmouseenter={() => peek && keepPeek()} onmouseleave={() => peek && hidePeek()}
   onmousemovecapture={() => { if (pane.notify) pane.notify = null; }}
+  oncontextmenucapture={openMenu}
   onmousedowncapture={(e) => peek && stop(e)}
   onclickcapture={(e) => { if (peek) { stop(e); restore(tabById(pane.tab).minimized.find((m) => m.id === pane.id)); } }}
   onpointerdowncapture={(e) => peek ? stop(e) : (!focused || pane.status === 'running') && !e.target.closest('.find, .pane-prompt, .queue') && focusPane(pane.id)}

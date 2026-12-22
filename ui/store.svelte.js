@@ -32,6 +32,7 @@ export const ui = $state({
   queue: null,             // { id, i } while Ctrl+; q selects in a terminal's waiting list (takes the keys)
   gitpop: false,           // the git popup is open from Ctrl+; g and takes the keys
   peek: null,              // { id, left, keys } of the minimized terminal shown in a popover under its pill; `keys`: opened by Ctrl+; m, takes the keys
+  menu: null,              // { id, x, y, input } while a terminal's right-click menu is open
   settings: false,         // the settings panel is open
   prefs: { editor: '', theme: 'dark', fontSize: 13, fontFamily: '', cursorStyle: 'block', autoFocus: true, shortcuts: [] },   // core.js's SETTINGS, saved in prefsFile
   prefsFile: '',
@@ -470,10 +471,11 @@ function destroy(p) {
 export function kill(p = selected()) { if (p?.status === 'running') send({ type: 'kill', id: p.id }); }
 
 // Pastes clipboard text into a running terminal (bracketed if the program asked); with no text
-// (say, an image) it sends a plain ^V so the program can read the clipboard itself.
-export function paste(p = selected()) {
+// (say, an image) it sends a plain ^V so the program can read the clipboard itself. With an `input`, types it there.
+export function paste(p = selected(), input = null) {
   const t = terms.get(p?.id);
   Promise.resolve(navigator.clipboard?.readText()).catch(() => '').then((text) => {
+    if (input) return insertText(input, text);
     if (!t || p.status !== 'running') return;
     if (text) t.term.paste(text);
     else send({ type: 'input', id: p.id, data: '\x16' });
@@ -546,10 +548,11 @@ export function equalize() { const tab = activeTab(); if (tab) tab.tree = L.equa
 // The terminal on screen in a pane: a past run's view, else its own.
 export const shownTerm = (id) => { const t = terms.get(id); return paneById(id)?.viewing != null && t?.view || t?.term; };
 const selTerm = () => shownTerm(selected()?.id);
-export const hasSelection = () => !!selTerm()?.hasSelection();
-export function copySelection() {
-  const t = selTerm(), text = t?.getSelection().replace(/\s+$/, '');
-  if (text) navigator.clipboard?.writeText(text).catch(() => {});
+export const hasSelection = (id = selected()?.id) => !!shownTerm(id)?.hasSelection();
+export const writeClipboard = (text) => navigator.clipboard?.writeText(text).catch(() => {});
+export function copySelection(id = selected()?.id) {
+  const t = shownTerm(id), text = t?.getSelection().replace(/\s+$/, '');
+  if (text) writeClipboard(text);
   t?.clearSelection();
 }
 // Search (Ctrl+F): the bar lives in Pane.svelte; each xterm has a SearchAddon (`search`, `viewSearch` for a past run's view).
@@ -566,7 +569,7 @@ export const findDecorations = () => {
   const { term, css } = theme();
   return { matchBorder: css.muted, matchOverviewRuler: css.muted, activeMatchBackground: term.selectionBackground, activeMatchBorder: term.cursor, activeMatchColorOverviewRuler: term.cursor };
 };
-export function selectAll() { selTerm()?.selectAll(); }
+export function selectAll(id = selected()?.id) { shownTerm(id)?.selectAll(); }
 export function scroll(how, id) {
   const t = id ? shownTerm(id) : selTerm();
   if (!t) return;

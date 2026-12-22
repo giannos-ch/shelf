@@ -3,6 +3,7 @@
   import Pane from './Pane.svelte';
   import Prompt from './Prompt.svelte';
   import Settings from './Settings.svelte';
+  import PaneMenu from './PaneMenu.svelte';
   import GitPop from './GitPop.svelte';
   import { SHORTCUTS, onKeydown } from './keys.js';
   import { shortcuts } from './history.js';
@@ -114,6 +115,7 @@
 </footer>
 
 <GitPop bind:this={els.gitPop} />
+{#if ui.menu}{#key ui.menu}<PaneMenu />{/key}{/if}
 {#if ui.settings}<Settings />{/if}
 
 {#if ui.help}
@@ -134,6 +136,7 @@
           <div class="row"><kbd>click</kbd><span>Focus a terminal, ready to type</span></div>
           <div class="row"><kbd>drag output</kbd><span>Select text (Shift+drag in programs that use the mouse)</span></div>
           <div class="row"><kbd>middle click</kbd><span>Copy the selection to the pane's prompt (the main prompt while it runs)</span></div>
+          <div class="row"><kbd>right click</kbd><span>Menu of a terminal: copy, paste, select all, search… (programs that use the mouse don't get right clicks)</span></div>
           <div class="row"><kbd>drag selection</kbd><span>Drop it into any prompt or terminal</span></div>
           <div class="row"><kbd>drag header</kbd><span>Dock next to a terminal, a window edge, or onto a tab</span></div>
           <div class="row"><kbd>drag waiting command</kbd><span>Run it now in a new terminal, docked where dropped</span></div>
