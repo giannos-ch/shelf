@@ -228,6 +228,8 @@ kbd {
   font: 13px/1.45 var(--mono); color: var(--accent); white-space: nowrap;
   padding-bottom: 8px; max-width: 34%; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left;
 }
+.directory { cursor: pointer; }
+.directory:hover { text-decoration: underline; }
 #cwd .git {
   margin: 0 4px 0 10px;
 }

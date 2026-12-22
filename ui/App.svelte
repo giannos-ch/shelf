@@ -140,6 +140,7 @@
           <div class="row"><kbd>drag gap</kbd><span>Resize</span></div>
           <div class="row"><kbd>drag tab</kbd><span>Reorder tabs</span></div>
           <div class="row"><kbd>dbl-click header</kbd><span>Maximize / restore</span></div>
+          <div class="row"><kbd>click directory</kbd><span>Open the prompt's current directory in the file explorer</span></div>
           <div class="row"><kbd>Ctrl+click path</kbd><span>Open an underlined file in your editor (a directory: cd there)</span></div>
         </section>
       </div>

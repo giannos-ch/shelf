@@ -50,14 +50,20 @@
   $effect(() => { if (!pane) { els.prompt = input; return () => { if (els.prompt === input) els.prompt = null; }; } });
 </script>
 
+<!-- A span, not a button: a button is never cut with an ellipsis, it disappears whole. -->
+{#snippet directory()}
+  <span class="directory" title="{cwd} (click to open it in the file explorer)" role="button" tabindex="-1" onkeydown={() => {}}
+    onmousedown={(e) => e.preventDefault()} onclick={() => send({ type: 'open', tab: pane?.tab ?? ui.active, abs: cwd })}>{tilde(cwd)}</span>
+{/snippet}
+
 <div id={main ? 'prompt' : undefined} class="pane-prompt" class:away={!main && pane.status === 'running' && pane.moved}>
   {#if ui.comp && ui.comp.input === input}<Completions />{/if}
   {#if ui.hsearch && ui.hsearch.input === input}<HistorySearch />{/if}
   {#if main}
-    <div id="cwd" title={cwd}><bdi>{tilde(cwd)}{#if git}<span class="pill git" class:dirty={git.dirty} role="status" onmouseenter={(e) => els.gitPop.show(e.currentTarget)} onmouseleave={() => els.gitPop.hide()}><span class="mark">{git.dirty ? '●' : '✓'}</span>{git.branch}{#if git.pr}<button class="pr" title={git.pr.url} onpointerdown={(e) => e.preventDefault()} onclick={() => send({ type: 'open-pr', tab: ui.active })}>#{git.pr.number}</button>{/if}{#if git.ahead}<span class="ab">↑{git.ahead}</span>{/if}{#if git.behind}<span class="ab">↓{git.behind}</span>{/if}</span>{/if} ❯</bdi></div>
+    <div id="cwd"><bdi>{@render directory()}{#if git}<span class="pill git" class:dirty={git.dirty} role="status" onmouseenter={(e) => els.gitPop.show(e.currentTarget)} onmouseleave={() => els.gitPop.hide()}><span class="mark">{git.dirty ? '●' : '✓'}</span>{git.branch}{#if git.pr}<button class="pr" title={git.pr.url} onpointerdown={(e) => e.preventDefault()} onclick={() => send({ type: 'open-pr', tab: ui.active })}>#{git.pr.number}</button>{/if}{#if git.ahead}<span class="ab">↑{git.ahead}</span>{/if}{#if git.behind}<span class="ab">↓{git.behind}</span>{/if}</span>{/if} ❯</bdi></div>
     <textarea bind:this={input} rows="1" {...attrs}></textarea>
   {:else}
-    <span class="where"><bdi>{tilde(cwd)} ❯</bdi></span>
+    <span class="where"><bdi>{@render directory()} ❯</bdi></span>
     <input bind:this={input} {...attrs} />
   {/if}
 </div>
